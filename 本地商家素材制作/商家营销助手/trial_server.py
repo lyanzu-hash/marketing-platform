@@ -618,7 +618,7 @@ def exclusive(data):
 def main():
     parser=argparse.ArgumentParser(description='商家营销助手 · 邀请试用')
     parser.add_argument('action',nargs='?',default='serve',
-        choices=['serve','init-admin','reset-password','backup','restore','check','stop','set-video-key'])
+        choices=['serve','init-admin','reset-password','backup','restore','check','stop'])
     parser.add_argument('--data-dir',type=Path,default=runtime.ROOT/'trial-data')
     parser.add_argument('--archive',type=Path)
     parser.add_argument('--bind',choices=['127.0.0.1','0.0.0.0'],default='127.0.0.1')
@@ -636,15 +636,6 @@ def main():
     if args.action=='restore':
         from trial_backup import restore
         print('已还原',restore(args.archive.absolute(),data))
-        return
-    key_file=data/'video-key.dpapi'
-    if args.action=='set-video-key':
-        if os.name!='nt':
-            raise TrialError('非 Windows 环境请设置 MARKETING_VIDEO_KEY')
-        import cm_i2v
-        data.mkdir(parents=True,exist_ok=True,mode=0o700)
-        cm_i2v.save_windows_key(key_file)
-        print('已为当前 Windows 用户加密保存视频密钥，重启试用服务后生效')
         return
     if args.action not in ('serve','init-admin') and not (data/'accounts.sqlite3').is_file():
         raise TrialError('未找到试用版账号库，请确认 --data-dir')
@@ -700,11 +691,7 @@ def main():
             print('数据库完整性检查通过')
         else:
             (data/'.stop').unlink(missing_ok=True)
-            if (os.name=='nt' and not args.public_origin and args.bind=='127.0.0.1'
-                    and key_file.is_file() and os.getenv('TRIAL_ENABLE_AI')=='1'
-                    and not os.getenv('MARKETING_VIDEO_KEY')):
-                import cm_i2v
-                os.environ[cm_i2v.KEY_ENV]=cm_i2v.windows_key_bytes(key_file.read_bytes(),protect=False).decode('ascii')
+            runtime.load_video_env()
             with build_service(data,args.port,args.public_origin,args.bind,
                                os.getenv('TRIAL_ENABLE_AI')=='1') as httpd:
                 print('商家试用版',args.public_origin or address,'（保持服务运行，按 Ctrl+C 停止）',flush=True)

@@ -98,7 +98,6 @@ if errorlevel 1 (
 echo.
 echo Local address: http://127.0.0.1:8767/
 echo Keep this window open. Press Ctrl+C to stop.
-if exist "trial-data\video-key.dpapi" if not defined TRIAL_ENABLE_AI set "TRIAL_ENABLE_AI=1"
 "%VPY%" -B trial_server.py serve
 if errorlevel 1 goto failed
 pause

@@ -1122,4 +1122,5 @@ def serve(port, open_browser=False):
 
 if __name__=='__main__':
     import sys
+    runtime.load_video_env()
     serve(int(os.getenv('PORT','8766')), open_browser='--open' in sys.argv)

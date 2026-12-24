@@ -19,6 +19,19 @@ import runtime
 from trial_server import build_service
 
 class VideoIntegration(unittest.TestCase):
+    def test_video_env(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(runtime, 'ROOT', Path(folder)), patch.dict(os.environ, clear=True):
+            runtime.load_video_env()
+            self.assertNotIn('MARKETING_VIDEO_KEY', os.environ)
+            (runtime.ROOT / '.env').write_text(
+                '# comment\nTRIAL_ENABLE_AI=1\nMARKETING_VIDEO_KEY = "offline=#test"\nOTHER=ignored\n',
+                encoding='utf-8-sig')
+            os.environ['TRIAL_ENABLE_AI'] = '0'
+            runtime.load_video_env()
+            self.assertEqual(os.environ['TRIAL_ENABLE_AI'], '0')
+            self.assertEqual(os.environ['MARKETING_VIDEO_KEY'], 'offline=#test')
+            self.assertNotIn('OTHER', os.environ)
+
     def test_long_queue_and_transient_errors(self):
         cfg=json.loads((runtime.ROOT/'config.example.json').read_text(encoding='utf8'))['cm_i2v']
         cfg['enabled']=True

@@ -18,39 +18,6 @@ STOP = threading.Event()
 class PollingPaused(mb.ModelError): pass
 TASK = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 
-def windows_key_bytes(value, *, protect):
-    """Use the current Windows user profile. Never use machine-wide protection."""
-    import ctypes as ct
-    from ctypes import wintypes as wt
-    class Blob(ct.Structure):
-        _fields_ = [('size', wt.DWORD), ('data', ct.c_void_p)]
-    buf = ct.create_string_buffer(value)
-    src, dst = Blob(len(value), ct.addressof(buf)), Blob()
-    crypt = ct.WinDLL('crypt32', use_last_error=True)
-    fn = crypt.CryptProtectData if protect else crypt.CryptUnprotectData
-    fn.argtypes = [ct.POINTER(Blob), ct.c_void_p, ct.c_void_p, ct.c_void_p,
-                   ct.c_void_p, wt.DWORD, ct.POINTER(Blob)]
-    if not fn(ct.byref(src), None, None, None, None, 1, ct.byref(dst)):
-        raise ValueError('无法处理视频密钥，请以配置时的 Windows 用户运行或重新配置')
-    try:
-        return ct.string_at(dst.data, dst.size)
-    finally:
-        ct.memset(dst.data, 0, dst.size)
-        ct.windll.kernel32.LocalFree(ct.c_void_p(dst.data))
-
-def save_windows_key(path):
-    import getpass
-    import sys
-    if not sys.stdin.isatty():
-        raise ValueError('请使用交互式终端设置密钥')
-    value = getpass.getpass('Video API key: ').strip()
-    if not re.fullmatch(r'[!-~]{12,512}',value):
-        raise ValueError('请检查密钥格式')
-    sealed = windows_key_bytes(value.encode('ascii'), protect=True)
-    pending = path.with_suffix('.new')
-    pending.write_bytes(sealed)
-    pending.replace(path)
-
 def provider_url(url):
     try:
         u = urlsplit(url)

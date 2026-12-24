@@ -18,6 +18,25 @@ LATEST_DEMO_PAGES = {
 }
 
 
+def load_video_env():
+    """Read only video settings from the service directory, never the caller's cwd."""
+    path = ROOT / '.env'
+    if not path.is_file():
+        return
+    settings = {}
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        name, sep, value = line.partition('=')
+        name = name.strip()
+        if not sep or name not in ('TRIAL_ENABLE_AI', 'MARKETING_VIDEO_KEY'):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+            value = value[1:-1]
+        settings[name] = value
+    for name, value in settings.items():
+        os.environ.setdefault(name, value)
+
+
 def activate():
     if RUNTIME.is_dir() and str(RUNTIME) not in sys.path:
         sys.path.insert(0, str(RUNTIME))
