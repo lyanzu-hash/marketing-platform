@@ -1,0 +1,22 @@
+<svg class="shop-illustration" aria-hidden="true" viewBox="0 0 150 125" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+ <linearGradient id="awning" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#6eb3ff"/><stop offset="1" stop-color="#276be6"/></linearGradient>
+ <linearGradient id="glass" x1="0" x2=".5" y1="0" y2="1"><stop stop-color="#8fceff"/><stop offset="1" stop-color="#4a91ec"/></linearGradient>
+ </defs>
+ <ellipse cx="78" cy="111" rx="68" ry="7" fill="#afcdf1" opacity=".55"/>
+ <path d="M33 46H124L135 53V101L124 109H33Z" fill="#a5c9f6"/>
+ <rect x="29" y="46" width="94" height="63" rx="5" fill="#fff"/>
+ <rect x="38" y="66" width="41" height="32" rx="3" fill="url(#glass)"/><rect x="86" y="66" width="27" height="43" rx="3" fill="url(#glass)"/>
+ <path d="M41 91L65 67M50 96L78 68M88 89L108 68" stroke="#d5f1ff" stroke-width="5" opacity=".45"/>
+ <path d="M58 66V98M90 86V91" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+ <path d="M26 49H128V55C128 67 113 64 112 59C108 67 98 67 94 60C91 67 80 67 77 60C74 67 63 67 60 60C57 67 45 67 43 60C40 65 29 66 26 59Z" fill="#c2daf9"/>
+ <path d="M31 28Q32 24 38 24H114Q119 24 121 28L134 49H17Z" fill="url(#awning)"/>
+ <path d="M44 24H58L50 49H34ZM69 24H83L84 49H67ZM94 24H108L117 49H101Z" fill="#fcfdff"/>
+ <path d="M17 49V52a8.5 8.5 0 0 0 17 0V49M50 49V52a8.5 8.5 0 0 0 17 0V49M84 49V52a8.5 8.5 0 0 0 17 0V49M117 49V52a8.5 8.5 0 0 0 17 0V49" fill="#2869d9"/>
+ <path d="M34 49V52a8 8.5 0 0 0 16 0V49M67 49V52a8.5 8.5 0 0 0 17 0V49M101 49V52a8 8.5 0 0 0 16 0V49" fill="#eef6ff"/>
+ <rect x="34" y="20" width="85" height="7" rx="3.5" fill="#528eea"/><rect x="52" y="8" width="48" height="18" rx="6" fill="#fff"/>
+ <path d="M62 17h27" stroke="#558fef" stroke-width="5" stroke-linecap="round"/>
+ <path d="M39 110H123" stroke="#95bcee" stroke-width="4" stroke-linecap="round"/>
+ <path d="M27 101Q6 96 9 81Q23 77 27 101" fill="#55b7ad"/><path d="M24 101Q19 74 31 73Q39 83 24 101" fill="#76d6bb"/>
+ <path d="M15 96H35L32 112H18Z" fill="#ffa85a"/><path d="M127 108Q134 86 145 92Q143 108 127 108" fill="#55b7ad"/><path d="M128 109Q113 94 121 87Q134 90 128 109" fill="#88d8bc"/>
+ </svg>

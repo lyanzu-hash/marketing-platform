@@ -1,0 +1,713 @@
+"""Invitation-only merchant pilot. One process per data directory."""
+import argparse
+from contextvars import ContextVar
+from contextlib import nullcontext
+import getpass
+from http.cookies import SimpleCookie, CookieError
+from http.server import ThreadingHTTPServer
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import sqlite3
+import sys
+import threading
+import time
+from urllib.parse import urlsplit
+import webbrowser
+
+import runtime
+from trial_store import TrialStore, TrialError, SESSION_TTL, MAX_WORKSPACE_BYTES, MAX_EDITOR_BYTES, has_ai_quota
+
+actor = ContextVar('trial_account', default=None)
+MIB = 1024 ** 2
+UI = {'/trial.js': 'text/javascript', '/trial.css': 'text/css',
+      '/online-materials.js': 'text/javascript', '/online-pcm.js': 'text/javascript'}
+AI_ROUTES = {'/api/jobs','/api/intent','/api/transcribe','/api/storyboard','/api/recommend','/api/cm-clip','/api/cm-i2v'}
+OPEN_ACTIONS = {'/api/trial/bootstrap','/api/trial/login','/api/trial/register'}
+
+
+def account_store(data):
+    return TrialStore(data / 'accounts.sqlite3')
+
+
+def validate_origin(public):
+    if not public:
+        return ''
+    u = urlsplit(public)
+    if (u.scheme != 'https' or u.path not in ('','/') or u.username is not None
+            or not re.fullmatch(r'[a-z0-9.-]+(:[0-9]{1,5})?',u.netloc)
+            or u.query or u.fragment):
+        raise TrialError('外部地址应为完整 HTTPS 域名，不带路径')
+    return 'https://' + u.netloc
+
+
+class PilotHTTP(ThreadingHTTPServer):
+    # Bound workers protect the pilot machine when multiple clients upload.
+    request_queue_size = 24
+    daemon_threads = False
+    def __init__(self,addr,handler):
+        self.slots=threading.BoundedSemaphore(16)
+        self.bulk=threading.BoundedSemaphore(2)
+        self.remix=threading.BoundedSemaphore(2)
+        self.consultations=threading.BoundedSemaphore(2)
+        self.transcodes=threading.BoundedSemaphore(1)
+        self.materials=threading.BoundedSemaphore(3)
+        self.first_run=threading.Lock()
+        super().__init__(addr,handler)
+
+    def process_request(self,request,client_address):
+        self.slots.acquire()
+        try:
+            super().process_request(request,client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self,request,client_address):
+        try:
+            super().process_request_thread(request,client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self,request,client_address):
+        print('请求处理异常',type(sys.exc_info()[1]).__name__,file=sys.stderr,flush=True)
+
+    def service_actions(self):
+        marker=self.app.DATA_ROOT/'.stop'
+        if marker.exists() and not getattr(self,'stopping',False):
+            self.stopping=True
+            marker.unlink(missing_ok=True)
+            threading.Thread(target=self.shutdown,daemon=True).start()
+
+
+def pilot_handler(app,db,public,ai_enabled):
+    # Deny AI by default even when unrelated model credentials are installed.
+    if not ai_enabled:
+        app.BRIDGE.models={}
+    else:
+        model=os.getenv('MERCHANT_CONSULTATION_MODEL','').strip()
+        if model and isinstance(app.BRIDGE.models.get('text'),dict):
+            app.BRIDGE.models['text']={**app.BRIDGE.models['text'],'model':model}
+    def meter(kind):
+        if not ai_enabled or not actor.get():
+            raise app.ModelError('本次试用未开启外部模型')
+        try:
+            db.consume(actor.get(),'ai')
+        except TrialError as error:
+            raise app.ModelError(str(error)) from None
+    app.BRIDGE.before_request=meter
+    class Handler(app.Handler):
+        server_version='MerchantPilot'
+        sys_version=''
+        cookie_name='__Host-merchant_session' if public else 'merchant_pilot'
+        cookie_header=None
+        def log_message(self,fmt,*args):
+            return
+
+        def handle(self):
+            token=actor.set(None)
+            try:
+                super().handle()
+            finally:
+                actor.reset(token)
+
+        def end_headers(self):
+            if self.cookie_header:
+                self.send_header('Set-Cookie', self.cookie_header)
+            self.send_header('Content-Security-Policy',
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; "
+                "connect-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'none'; "
+                "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+            self.send_header('Cross-Origin-Resource-Policy','same-origin')
+            super().end_headers()
+
+        def log_request(self,code='-',size='-'):
+            if str(code).startswith('5'):
+                print('服务异常',code, time.strftime('%Y-%m-%d %H:%M:%S'),flush=True)
+
+        def session_cookie(self,token):
+            self.cookie_header=(self.cookie_name+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+
+                                str(SESSION_TTL if token else 0)+('; Secure' if public else ''))
+
+        def json_body(self,limit):
+            length=int(self.headers.get('Content-Length','0'))
+            if length<=0 or length>limit:
+                raise TrialError('请求过大或为空，请减少素材后重试',413)
+            payload=json.loads(self.rfile.read(length))
+            if not isinstance(payload,dict):
+                raise TrialError('提交内容应为 JSON 对象')
+            return payload
+
+        def check_origin(self):
+            expected=public or 'http://127.0.0.1:%d'%self.server.server_port
+            if self.headers.get('Host','').lower()!=urlsplit(expected).netloc:
+                raise TrialError('访问地址不正确',403)
+            if self.command=='POST':
+                if self.headers.get('Origin')!=expected:
+                    raise TrialError('请从本应用重新进入',403)
+                if (self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length',[]))!=1):
+                    raise TrialError('需要明确的请求长度',400)
+                if self.headers.get_content_type()!='application/json':
+                    raise TrialError('仅接受 JSON 请求',415)
+            if public and self.headers.get('X-Forwarded-Proto')!='https':
+                raise TrialError('请通过 HTTPS 网关访问',403)
+
+        def allowed(self,path):
+            try:
+                self.check_origin()
+                return self.route(path)
+            except TrialError as exc:
+                self.json({'error':str(exc)},exc.status)
+            except (ValueError,KeyError,TypeError,RecursionError,CookieError,OverflowError):
+                self.json({'error':'请检查提交数据的格式'},400)
+            except (OSError,sqlite3.Error):
+                self.json({'error':'暂时无法访问存储，请稍后重试'},503)
+            return False
+
+        def route(self,path):
+            post=self.command=='POST'
+            if not post and path=='/healthz':
+                ready=(app.has_media_tools() and app.cap()['font'] and
+                       shutil.disk_usage(app.DATA_ROOT).free>256*MIB)
+                self.json({'service':'merchant-pilot','ok':bool(ready)},200 if ready else 503)
+                return False
+            if not post and path=='/privacy':
+                self.send_page((runtime.ROOT/'privacy.html').read_bytes())
+                return False
+            if not post and path in UI:
+                self.send_page((runtime.ROOT/path[1:]).read_bytes(),UI[path]+'; charset=utf-8')
+                return False
+            if post and path in OPEN_ACTIONS:
+                self.sign_in(path)
+                return False
+            jar=SimpleCookie()
+            jar.load(self.headers.get('Cookie',''))
+            token=jar[self.cookie_name].value if self.cookie_name in jar else ''
+            user=db.session(token) if token else None
+            index = path in ('/', '/index.html')
+            if not user:
+                open_editor = (path in runtime.LATEST_DEMO_PAGES and
+                               self.headers.get('Sec-Fetch-Mode') == 'navigate')
+                if not post and (index or path == '/legacy' or open_editor):
+                    self.login_page()
+                    return False
+                raise TrialError('请重新登录商家账号',401)
+            self.user=user
+            self.owner=user['id']
+            actor.set(self.owner)
+            claimed=self.headers.get('X-Trial-User')
+            if claimed is not None and claimed!=self.owner:
+                raise TrialError('浏览器已切换账号，请刷新页面',401)
+            if not post and path=='/online-materials':
+                if not ai_enabled or not user['ai_limit']:
+                    raise TrialError('此账号暂未开通在线素材制作',403)
+                html=(runtime.ROOT/'online-materials.html').read_text('utf-8')
+                meta=f'<meta name="merchant-workspace" content="{self.owner}">'
+                self.send_page(html.replace('</head>',meta+'</head>',1).encode())
+                return False
+            if path.startswith('/api/materials/'):
+                self.online_materials(path[15:],post,token,claimed)
+                return False
+            if not post and (index or path == '/legacy' or path in runtime.LATEST_DEMO_PAGES):
+                self.workspace_page(path)
+                return False
+            if path in ('/api/stop','/api/phone','/api/pair','/phone.js'):
+                raise TrialError('试用版不提供此入口',404)
+            if path.startswith('/api/trial/'):
+                self.account(path[11:],post,token)
+                return False
+            if path=='/api/editor-transcode':
+                self.editor_transcode(post,token,claimed)
+                return False
+            if path in ('/api/voice-clone','/api/speech-input'):
+                self.local_audio(path,post,token,claimed)
+                return False
+            if path=='/api/consultation':
+                self.consultation(post,token,claimed)
+                return False
+            if path=='/api/video-remix':
+                self.video_remix(post,token,claimed)
+                return False
+            if path=='/api/capabilities' and not post:
+                caps=app.cap()
+                caps['cm_i2v']=app.i2v_spec() if ai_enabled and user['ai_limit'] else {'available':False,'reason':'当前账号未开通外部 AI'}
+                caps['cm_i2v']['can_submit']=bool(caps['cm_i2v']['available'] and has_ai_quota(user))
+                caps['phone_access']='trial'
+                if not ai_enabled or user['ai_limit']==0:
+                    caps['models']={k:False for k in caps['models']}
+                elif app.cm_provider() and app.BRIDGE.ready('video'):
+                    caps['cm_clip']={'available':True,'configured':True,
+                                     'model':app.BRIDGE.models['video']['model']}
+                self.json(caps)
+                return False
+            if post and path in AI_ROUTES:
+                if path=='/api/cm-i2v' and claimed!=self.owner:raise TrialError('请刷新页面并核对当前登录账号',401)
+                if not ai_enabled or not user['ai_limit']:
+                    raise TrialError('此账号暂未开通外部 AI 制作，请使用本地制作',403)
+                if path not in ('/api/cm-clip','/api/cm-i2v','/api/jobs') and not has_ai_quota(user):
+                    raise TrialError('今日 AI 次数已用完，请使用本地制作',429)
+            return True
+
+        def online_materials(self,action,post,token,claimed):
+            import online_materials as online
+            if not ai_enabled or not self.user['ai_limit']:
+                raise TrialError('此账号暂未开通在线素材制作',403)
+            service=self.server.online
+            if not post:
+                if action=='capabilities':
+                    return self.json(service.caps())
+                raise TrialError('没有此接口',404)
+            if claimed!=self.owner:
+                raise TrialError('请刷新页面并核对当前登录账号',401)
+            limits={'vision': 22*MIB, 'video-plan': 22*MIB, 'edit': 67*MIB, 'batch/submit': 67*MIB,
+                    'transcribe': 34*MIB, 'live/append': 110_000, 'handoff': 40*MIB}
+            payload=self.json_body(limits.get(action,20_000))
+            if not self.server.materials.acquire(blocking=False):
+                raise TrialError('在线素材服务繁忙，请稍后重试',503)
+            try:
+                if action.startswith('batch/'):
+                    result=service.batch(self.owner,action[6:],payload)
+                elif action.startswith('live/'):
+                    result=service.live_request(self.owner,action[5:],payload)
+                elif action in ('catalog/official','catalog/image'):
+                    result=service.catalog(action.split('/')[1])
+                elif action=='handoff':
+                    result=online.handoff(payload)
+                else:
+                    result=service.generate(action,payload)
+                user=db.session(token)
+                if not user or user['id']!=self.owner:
+                    raise TrialError('登录状态已变化，请重新登录',401)
+                if isinstance(result,tuple):
+                    return self.send_page(*result)
+                return self.json(result)
+            except online.models.UpstreamHTTPError as exc:
+                response={'error':str(exc)}
+                if exc.retry_after is not None:
+                    response['retry_after']=exc.retry_after
+                return self.json(response,exc.status if exc.status in (404,410,429) else 502)
+            except app.ModelError as exc:
+                raise TrialError(str(exc),502) from None
+            except ValueError as exc:
+                raise TrialError(str(exc),400) from None
+            finally:
+                self.server.materials.release()
+
+        def editor_transcode(self,post,token,claimed):
+            import editor_media
+            if not post:
+                return self.json({'available':app.has_media_tools(),'max_bytes':editor_media.MAX_VIDEO})
+            if claimed!=self.owner:
+                raise TrialError('请刷新页面并核对当前登录账号',401)
+            if not self.server.transcodes.acquire(blocking=False):
+                raise TrialError('转码服务繁忙，请稍后重试',503)
+            try:
+                if shutil.disk_usage(app.DATA_ROOT).free<384*MIB:
+                    raise TrialError('服务器存储空间不足，请稍后重试',503)
+                payload=self.json_body(editor_media.MAX_BODY)
+                encoded=editor_media.decode(payload)
+                db.consume(self.owner,'local')
+                result=editor_media.transcode(encoded)
+                user=db.session(token)
+                if not user or user['id']!=self.owner:
+                    raise TrialError('登录状态已变化，请重新登录',401)
+                return self.send_page(result,'video/mp4')
+            finally:
+                self.server.transcodes.release()
+
+        def consultation(self,post,token,claimed):
+            import consultation
+            reason=''
+            if not ai_enabled or not self.user['ai_limit']:
+                reason='此账号暂未启用在线对话理解。'
+            elif not has_ai_quota(self.user):
+                reason='今天的在线 AI 额度已用完。'
+            elif not app.BRIDGE.ready('text'):
+                reason='服务端还未配置可用的文本模型。'
+            if not post:
+                return self.json({'available':not reason,'reason':reason})
+            if claimed!=self.owner:
+                raise TrialError('请刷新页面并核对当前登录账号',401)
+            if reason:
+                raise TrialError(reason,403)
+            payload=self.json_body(consultation.MAX_BODY)
+            if not self.server.consultations.acquire(blocking=False):
+                raise TrialError('在线助手正忙，请稍后再试',503)
+            try:
+                result=consultation.interpret(app.BRIDGE,payload)
+            except app.ModelError:
+                raise TrialError('在线助手暂时不可用',502) from None
+            except ValueError as exc:
+                raise TrialError(str(exc),400) from None
+            finally:
+                self.server.consultations.release()
+            user=db.session(token)
+            if not user or user['id']!=self.owner:
+                raise TrialError('登录状态已变化，请重新登录',401)
+            return self.json(result)
+
+        def local_audio(self,path,post,token,claimed):
+            if path=='/api/speech-input':
+                import speech_input as processor
+                unavailable=processor.SpeechUnavailable
+            else:
+                import voice_clone as processor
+                unavailable=processor.VoiceUnavailable
+            if not post:
+                return self.json(processor.capability())
+            if claimed!=self.owner:
+                raise TrialError('请刷新页面并核对当前登录账号',401)
+            payload=self.json_body(processor.MAX_BODY)
+            try:
+                result=processor.render(payload)
+            except unavailable as exc:
+                raise TrialError(str(exc),503) from None
+            except ValueError as exc:
+                raise TrialError(str(exc)) from None
+            user=db.session(token)
+            if not user or user['id']!=self.owner:
+                raise TrialError('登录状态已变化，请重新登录',401)
+            if path=='/api/speech-input':
+                return self.json(result)
+            return self.send_page(result,'audio/wav')
+
+        def video_remix(self,post,token,claimed):
+            # The trial launcher activates the bundled media dependencies first.
+            import video_remix
+            cfg=app.BRIDGE.models.get('video_remix')
+            caps=video_remix.capability(cfg,ai_enabled,self.user)
+            if not post:
+                return self.json(caps)
+            if claimed!=self.owner:
+                raise TrialError('请刷新页面并核对当前登录账号',401)
+            if not caps['available']:
+                exhausted=self.user['ai_limit'] and not has_ai_quota(self.user)
+                raise TrialError(caps['reason'],429 if exhausted else 403)
+            if not self.server.remix.acquire(blocking=False):
+                raise TrialError('视频处理人数较多，请稍后重试',503)
+            try:
+                if shutil.disk_usage(app.DATA_ROOT).free<384*MIB:
+                    raise TrialError('存储空间不足，请联系管理员',503)
+                def check_session():
+                    user=db.session(token)
+                    if not user or user['id']!=self.owner:
+                        raise TrialError('登录状态已变化，请重新登录',401)
+                def charge(request_id):
+                    check_session()
+                    db.consume(self.owner,'ai',remix_id=request_id)
+                result=video_remix.render(cfg,self.json_body(video_remix.MAX_BODY),charge)
+                check_session()
+                self.send_page(result,'video/mp4')
+            finally:
+                self.server.remix.release()
+
+        def login_page(self):
+            html=(runtime.ROOT/'trial.html').read_text(encoding='utf-8')
+            setup=not public and not db.has_admin()
+            tag='<script>window.TRIAL_SETUP='+json.dumps(setup)+'</script>'
+            self.send_page(html.replace('</head>',tag+'</head>',1).encode())
+
+        def workspace_page(self, path):
+            latest = all((runtime.LATEST_DEMO_DIR / name).is_file()
+                         for name in set(runtime.LATEST_DEMO_PAGES.values()))
+            encoded = json.dumps(dict(self.user, latest_demo=latest,
+                                      online_materials=bool(ai_enabled and self.user['ai_limit'])),
+                                 ensure_ascii=True).replace('<', '\\u003c')
+            account = ('<link rel="stylesheet" href="/trial.css"><script>window.TRIAL_USER=' +
+                       encoded + '</script><script src="/trial.js"></script>').encode()
+            if latest and path in ('/', '/index.html', '/latest'):
+                phone = (self.headers.get('Sec-CH-UA-Mobile') == '?1' or
+                         re.search(r'Android|iPhone|iPod|Mobile', self.headers.get('User-Agent', ''), re.I))
+                path = '/latest/mobile' if phone else '/latest/desktop'
+            if path in runtime.LATEST_DEMO_PAGES:
+                return self.send_latest_demo(path, self.owner, account)
+            # Existing installations may contain only the original trial app.
+            html = app.HTML.read_bytes()
+            self.send_page(html.replace(b'</head>', account + b'</head>', 1))
+
+        def sign_in(self,path):
+            payload=self.json_body(8192)
+            ip=self.client_address[0]
+            if public:
+                ip=str(ipaddress.ip_address(self.headers.get('X-Real-IP',ip)))
+            name=payload.get('username')
+            password=payload.get('password')
+            if path.endswith('/bootstrap'):
+                if public:
+                    raise TrialError('仅可在服务器本机初始化管理员',403)
+                with self.server.first_run:
+                    if db.has_admin():
+                        raise TrialError('已经创建过管理员，请刷新后登录',409)
+                    db.create_admin(name,password)
+            if path.endswith('/register'):
+                if payload.get('accept_terms') is not True:
+                    raise TrialError('请先阅读并同意试用服务及隐私说明')
+                token,user=db.register(name,password,payload.get('invite'),ip,policy='pilot-privacy-v1')
+            else:
+                token,user=db.login(name,password,ip)
+            self.session_cookie(token)
+            self.json({'user':user})
+
+        def account(self,action,post,token):
+            uid=self.owner
+            if action in ('editor-meta','editor-workspace','editor-delete'):
+                if self.headers.get('X-Trial-User')!=uid:
+                    raise TrialError('请刷新页面并核对当前登录账号',401)
+                if action=='editor-meta' and not post:
+                    return self.json(db.editor_meta(uid))
+                if action=='editor-delete' and post:
+                    return self.json(db.delete_editor(uid,self.json_body(8192).get('version')))
+                if action=='editor-workspace':
+                    if not post:
+                        if not self.server.bulk.acquire(timeout=8):
+                            raise TrialError('云端备份服务繁忙，请稍后重试',503)
+                        try:
+                            version,raw=db.editor_bytes(uid)
+                            return self.send_page(b'{"version":'+str(version).encode()+b',"data":'+raw+b'}','application/json; charset=utf-8')
+                        finally:
+                            self.server.bulk.release()
+                    if shutil.disk_usage(app.DATA_ROOT).free<384*MIB:
+                        raise TrialError('服务器存储空间不足，未覆盖旧备份',503)
+                    body=self.json_body(MAX_EDITOR_BYTES+1024)
+                    return self.json(db.save_editor(uid,body.get('version'),body.get('data')))
+                raise TrialError('没有此接口',404)
+            if action=='workspace':
+                if not post:
+                    if not self.server.bulk.acquire(timeout=8):
+                        raise TrialError('同时读取工作区的人数较多，请稍后重试',503)
+                    try:
+                        version,raw=db.get_workspace_bytes(uid)
+                        prefix=b'{"version":'+str(version).encode()+b',"data":'
+                        self.send_response(200)
+                        self.send_header('Content-Type','application/json; charset=utf-8')
+                        self.send_header('Content-Length',str(len(prefix)+len(raw)+1))
+                        self.end_headers()
+                        self.wfile.write(prefix)
+                        self.wfile.write(raw)
+                        self.wfile.write(b'}')
+                        return
+                    finally:self.server.bulk.release()
+                data=self.json_body(MAX_WORKSPACE_BYTES+1024)
+                snapshot=data.get('data')
+                if not isinstance(snapshot,dict) or snapshot.get('ownerId')!=uid:
+                    raise TrialError('工作区和当前账号不一致，请刷新页面',409)
+                if (snapshot.get('schema')!='media-v1' or not isinstance(snapshot.get('data'),dict)
+                        or not isinstance(snapshot.get('media'),list)):
+                    raise TrialError('工作区内容不完整，未覆盖原数据')
+                saved=db.save_workspace(uid,data.get('version'),snapshot)
+                return self.json({'version':saved['version']})
+            if not post and action=='me':
+                return self.json({'user':self.user})
+            if not post and action=='health':
+                if self.user['role']!='admin':
+                    raise TrialError('仅管理员可以查看运行状态',403)
+                with app.LOCK:
+                    counts={state:sum(j['status']==state for j in app.JOBS.values())
+                            for state in ('queued','running','completed','failed','cancelled')}
+                disk=shutil.disk_usage(app.DATA_ROOT)
+                return self.json({'disk_free_mib':disk.free//MIB,'disk_total_mib':disk.total//MIB,
+                                  'jobs':counts,'ffmpeg':app.has_media_tools(),'font':bool(app.cap()['font']),
+                                  'ai_enabled':bool(ai_enabled),'models':{k:bool(v) for k,v in app.cap()['models'].items()},
+                                  'global_ai_limit':db.global_ai_limit})
+            if not post and action=='users':
+                return self.json({'users':db.list_users(uid)})
+            if post:
+                data=self.json_body(8192)
+                if action in ('logout','password'):
+                    if action=='logout':db.logout(token)
+                    else:db.change_password(uid,data.get('old_password'),data.get('new_password'))
+                    self.session_cookie('')
+                    return self.json({'ok':True})
+                if action=='invite':
+                    return self.json(db.invite(uid))
+                if action=='user':
+                    user=db.update_user(uid,data.get('id'),data.get('enabled'),
+                                        data.get('local_limit'),data.get('ai_limit'))
+                    return self.json({'user':user})
+            raise TrialError('没有此接口',404)
+
+        def reserve(self,local,resume=False):
+            # Called under the server job lock, after deduplication and validation.
+            running=[j for j in app.JOBS.values() if j['status'] in ('queued','running','cancelling')]
+            if len(running)>=12 or sum(j['owner']==self.owner for j in running)>=4:
+                raise app.ModelError('正在制作的任务较多，请稍后继续')
+            if shutil.disk_usage(app.DATA_ROOT).free<256*MIB:
+                raise app.ModelError('存储空间不足，请联系管理员')
+            if local:
+                return db.local_slot(self.owner)
+            if not ai_enabled or not self.user['ai_limit']:
+                raise TrialError('此账号暂未开通 AI 制作',403)
+            if not resume and not has_ai_quota(self.user):
+                raise TrialError('今日 AI 次数已用完，请使用本地制作',429)
+            return nullcontext()
+
+        def do_POST(self):
+            length=self.headers.get('Content-Length','')
+            if not re.fullmatch('[0-9]{1,10}',length):
+                return self.json({'error':'上传长度无效'},400)
+            large=int(length)>2*MIB
+            if large and not self.server.bulk.acquire(timeout=8):
+                return self.json({'error':'同时上传的人数较多，请稍后重试'},503)
+            try:
+                super().do_POST()
+            finally:
+                if large:self.server.bulk.release()
+    return Handler
+
+
+def build_service(data, port=8767, public='', bind='127.0.0.1', ai_enabled=False):
+    public=validate_origin(public)
+    if bind!='127.0.0.1' and not public:
+        raise TrialError('手机远程访问需配置 HTTPS 网关')
+    runtime.activate()
+    db=account_store(data)
+    if public and not db.has_admin():
+        raise TrialError('请先在服务器终端运行 init-admin 创建管理员')
+    runtime.TRIAL_DATA=data
+    try:
+        import server as app
+    finally:
+        del runtime.TRIAL_DATA
+    if app.DATA_ROOT!=data or data.resolve()==runtime.ROOT.resolve():
+        raise TrialError('请为试用版使用独立数据目录')
+    handler=pilot_handler(app,db,public,ai_enabled)
+    service=PilotHTTP((bind,port),handler)
+    service.app=app
+    service.db=db
+    if ai_enabled:
+        from online_materials import OnlineMaterials
+        service.online=OnlineMaterials(app.BRIDGE,data / 'accounts.sqlite3')
+    return service
+
+
+def exclusive(data):
+    # Held until exit. OS locks release even if a process is interrupted.
+    handle=(data/'.lock').open('a+b')
+    try:
+        if os.name=='nt':
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return handle
+    except OSError:
+        handle.close()
+        raise TrialError('该数据目录正在使用，请先关闭正在运行的试用服务') from None
+
+
+def main():
+    parser=argparse.ArgumentParser(description='商家营销助手 · 邀请试用')
+    parser.add_argument('action',nargs='?',default='serve',
+        choices=['serve','init-admin','reset-password','backup','restore','check','stop','set-video-key'])
+    parser.add_argument('--data-dir',type=Path,default=runtime.ROOT/'trial-data')
+    parser.add_argument('--archive',type=Path)
+    parser.add_argument('--bind',choices=['127.0.0.1','0.0.0.0'],default='127.0.0.1')
+    parser.add_argument('--port',type=int,default=8767)
+    parser.add_argument('--public-origin',default=os.getenv('TRIAL_PUBLIC_ORIGIN',''))
+    parser.add_argument('--no-browser',action='store_true')
+    args=parser.parse_args()
+    data=args.data_dir.absolute()
+    if data.is_symlink():
+        raise TrialError('请选择独立的数据目录')
+    if data==runtime.ROOT.resolve():
+        raise TrialError('请为试用版使用独立数据目录')
+    if args.action in ('backup','restore') and not args.archive:
+        raise TrialError('请指定 --archive 备份文件路径')
+    if args.action=='restore':
+        from trial_backup import restore
+        print('已还原',restore(args.archive.absolute(),data))
+        return
+    key_file=data/'video-key.dpapi'
+    if args.action=='set-video-key':
+        if os.name!='nt':
+            raise TrialError('非 Windows 环境请设置 MARKETING_VIDEO_KEY')
+        import cm_i2v
+        data.mkdir(parents=True,exist_ok=True,mode=0o700)
+        cm_i2v.save_windows_key(key_file)
+        print('已为当前 Windows 用户加密保存视频密钥，重启试用服务后生效')
+        return
+    if args.action not in ('serve','init-admin') and not (data/'accounts.sqlite3').is_file():
+        raise TrialError('未找到试用版账号库，请确认 --data-dir')
+    data.mkdir(parents=True,exist_ok=True,mode=0o700)
+    if args.action=='stop':
+        try:
+            exclusive(data).close()
+        except TrialError:
+            (data/'.stop').touch()
+            for _ in range(60):
+                time.sleep(.5)
+                try:
+                    exclusive(data).close()
+                    print('试用服务已停止')
+                    return
+                except TrialError:
+                    continue
+            raise TrialError('等待后台任务完成后再操作')
+        print('服务未运行')
+        return
+    address=f'http://127.0.0.1:{args.port}/'
+    launch=args.action=='serve' and not args.public_origin and not args.no_browser
+    try:
+        handle=exclusive(data)
+    except TrialError:
+        if launch:
+            import urllib.request
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(address+'healthz',timeout=3) as r:
+                if json.load(r).get('service')=='merchant-pilot':
+                    webbrowser.open(address)
+                    return
+        raise
+    with handle:
+        if args.action in ('init-admin','reset-password'):
+            if not sys.stdin.isatty():
+                raise TrialError('请在交互式终端中设置密码')
+            db=account_store(data)
+            username=input('请输入账号 ').strip()
+            password=getpass.getpass('请输入新密码 ')
+            if getpass.getpass('请再输入一次 ')!=password:raise TrialError('两次密码不相同')
+            (db.create_admin if args.action=='init-admin' else db.reset_password)(username,password)
+            print('已保存账号，请启动服务并登录')
+        elif args.action=='backup':
+            from trial_backup import backup
+            print('已备份',backup(data,args.archive.absolute()))
+        elif args.action=='check':
+            for name in ('accounts.sqlite3','workspace.sqlite3'):
+                if not (data/name).is_file():raise TrialError('缺少 '+name)
+                with sqlite3.connect(data/name) as con:
+                    if con.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise TrialError(name+' 完整性异常')
+                con.close()
+            print('数据库完整性检查通过')
+        else:
+            (data/'.stop').unlink(missing_ok=True)
+            if (os.name=='nt' and not args.public_origin and args.bind=='127.0.0.1'
+                    and key_file.is_file() and os.getenv('TRIAL_ENABLE_AI')=='1'
+                    and not os.getenv('MARKETING_VIDEO_KEY')):
+                import cm_i2v
+                os.environ[cm_i2v.KEY_ENV]=cm_i2v.windows_key_bytes(key_file.read_bytes(),protect=False).decode('ascii')
+            with build_service(data,args.port,args.public_origin,args.bind,
+                               os.getenv('TRIAL_ENABLE_AI')=='1') as httpd:
+                print('商家试用版',args.public_origin or address,'（保持服务运行，按 Ctrl+C 停止）',flush=True)
+                if os.name!='nt':
+                    signal.signal(signal.SIGTERM,lambda *_:threading.Thread(target=httpd.shutdown,daemon=True).start())
+                if launch:webbrowser.open(address)
+                try:httpd.serve_forever()
+                except KeyboardInterrupt:pass
+                finally:
+                    httpd.stopping=True
+                    httpd.server_close()
+                    httpd.app.POOL.shutdown(wait=True)
+
+
+if __name__=='__main__':
+    try:main()
+    except (TrialError, ValueError, OSError, sqlite3.Error) as error:
+        print('操作未完成',error,file=sys.stderr,flush=True)
+        sys.exit(1)

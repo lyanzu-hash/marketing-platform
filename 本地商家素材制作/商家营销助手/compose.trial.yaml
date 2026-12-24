@@ -1,0 +1,56 @@
+name: merchant-pilot
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: 本地商家素材制作/商家营销助手/Dockerfile.trial
+    env_file: trial.env
+    environment:
+      TRIAL_PUBLIC_ORIGIN: "https://${TRIAL_DOMAIN:?Set TRIAL_DOMAIN in trial.env}"
+      MERCHANT_VOICE_MODELS: /models
+    volumes:
+      - pilot-data:/state
+      - ./backups:/exports
+      - ${MERCHANT_VOICE_MODELS:-./voice-models}:/models:ro
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 120s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os,http.client;
+          c=http.client.HTTPConnection('127.0.0.1',8767,timeout=4);
+          c.request('GET','/healthz',headers={'Host':os.environ['TRIAL_DOMAIN'],'X-Forwarded-Proto':'https'});
+          exit(0 if c.getresponse().status==200 else 1)
+      interval: 30s
+      timeout: 7s
+      retries: 3
+      start_period: 30s
+    logging:
+      options:
+        max-size: "8m"
+        max-file: "3"
+  gateway:
+    image: caddy:2-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      TRIAL_DOMAIN: "${TRIAL_DOMAIN:?Set TRIAL_DOMAIN in trial.env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.trial:/etc/caddy/Caddyfile:ro
+      - tls-data:/data
+      - tls-config:/config
+    restart: unless-stopped
+volumes:
+  pilot-data:
+  tls-data:
+  tls-config:

@@ -1,0 +1,78 @@
+body:has(#clerkTerminal[open]){overflow:hidden}
+#clerkTerminal{width:min(94vw,500px);max-width:100vw;max-height:96dvh;border:0;padding:0;overflow:auto;color:#183152;background:#fff;border-radius:23px;box-shadow:0 28px 90px #0d2b5933;overscroll-behavior:contain}
+#clerkTerminal::backdrop{background:#162e526b;backdrop-filter:blur(5px)}
+#clerkTerminal svg{width:1.25em;height:1.25em;flex-shrink:0}
+#clerkTerminal button{font-weight:600;white-space:nowrap}
+#clerkTerminal button:active{transform:scale(.98)}
+.ck-row,.ck-shop,.ck-controls{display:flex;align-items:center;gap:10px}
+.ck-row{justify-content:space-between}
+.ck-config{display:grid;gap:16px;padding:24px}
+.ck-config>div{min-width:0}
+.ck-config textarea{line-height:1.65;resize:vertical;min-height:85px}
+.ck-config small,.ck-foot small{color:#5d7291;font-size:13px;line-height:1.6}
+.ck-mini{display:flex;align-items:center;gap:15px;position:relative;background:linear-gradient(115deg,#f0f7ff,#d9eaff);border-radius:16px;padding:14px 28% 14px 14px;overflow:hidden}
+.ck-mini img{flex:none;width:30%;aspect-ratio:1;object-fit:cover;border-radius:12px}
+.ck-mini canvas{position:absolute;right:0;bottom:0;width:26%;max-height:100%;object-fit:contain;object-position:center bottom}
+.ck-mini strong{display:block;font-size:18px;overflow-wrap:anywhere}
+.ck-mini b,.ck-link{color:#245edd}
+.ck-link{font-size:13px;min-height:30px}
+#clerkTerminal .ck-go{min-height:47px;background:#265eef;color:white;border-radius:13px;font-size:16px;box-shadow:0 5px 13px #245ce524}
+#clerkTerminal .ck-go:hover{background:#174ad7;color:white}
+#clerkTerminal.ck-live{width:min(95vw,1240px);height:min(94dvh,820px);background:#edf5ff}
+#clerkTerminal .ck-screen{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;height:100%;min-height:490px;gap:clamp(12px,2vh,24px);padding:clamp(16px,2.35vw,36px);background:radial-gradient(ellipse at 80% 38%,#d7eaff,transparent 52%),#eff6ff}
+#clerkTerminal .ck-screen:fullscreen,#clerkTerminal.ck-fill{height:100dvh;width:100vw;max-height:none;border-radius:0}
+.ck-shop{min-width:0;font-size:clamp(18px,2.05vw,32px);letter-spacing:.03em}
+.ck-shop strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-shop svg{color:#2360ea}
+.ck-controls button,.ck-square{background:#fff;border:1px solid #dae6f8;min-height:40px;padding:0 13px;border-radius:13px;font-size:14px}
+.ck-square{min-width:40px;padding:0}
+.ck-square span{display:none}
+.ck-showcase{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:2%;min-height:0}
+.ck-photo,.ck-speaker,.ck-actor{position:relative;min-height:0;min-width:0}
+.ck-photo{overflow:hidden;border-radius:25px;isolation:isolate;background:#23334a;box-shadow:0 12px 26px #1f3e7016}
+.ck-product,.ck-photo:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.ck-photo:after{content:"";z-index:-1;background:linear-gradient(transparent 37%,#111d320e 55%,#09182be0)}
+.ck-index,.ck-sample{position:absolute;top:5%;left:5%;background:#15263e90;backdrop-filter:blur(6px);border:1px solid #ffffff20;border-radius:30px;padding:.35em .95em;color:#fff;font-size:clamp(13px,1.15vw,19px);font-weight:600}
+.ck-sample{left:auto;right:5%;font-weight:400}
+.ck-label{position:absolute;left:6%;right:6%;bottom:7%;color:white;text-shadow:0 2px 8px #0004}
+.ck-label h2{font-size:clamp(26px,3.3vw,63px);line-height:1.23;overflow-wrap:anywhere;color:white}
+.ck-price{display:block;color:#ffe0a5;font-size:clamp(21px,2.6vw,48px);margin-top:.2em}
+.ck-progress{position:absolute;left:0;right:0;bottom:0;height:5px;background:#699cff;transform-origin:left}
+.ck-speaker{display:grid;grid-template-rows:minmax(0,1fr) auto;align-items:stretch}
+.ck-actor{overflow:hidden}
+.ck-actor:before{content:"";position:absolute;bottom:-16%;left:50%;transform:translateX(-50%);width:81%;aspect-ratio:1;border-radius:50%;background:linear-gradient(180deg,#b8daff,#ffffff11);border:1px solid #fff;box-shadow:0 0 0 17px #ffffff38}
+.ck-actor canvas{position:absolute;inset:0;height:100%;width:100%;object-fit:contain;object-position:center bottom}
+.ck-bubble{position:relative;border-radius:23px;background:#fff;padding:clamp(15px,1.8vw,32px);box-shadow:0 9px 22px #2250900a}
+.ck-caption{font-size:clamp(17px,1.65vw,34px);line-height:1.55;font-weight:600;overflow-wrap:anywhere;max-height:25vh;overflow:auto}
+.ck-hint{font-size:clamp(12px,1vw,20px);margin-top:9px;color:#657b99}
+.ck-actions{display:grid;grid-template-columns:1fr 1.2fr 1fr 1fr;gap:1.4%}
+#clerkTerminal .ck-actions button{border:1px solid #dce7f7;background:#fff;color:#1d3b63;min-height:clamp(50px,8vh,98px);border-radius:17px;font-size:clamp(15px,1.65vw,34px);gap:.48em}
+#clerkTerminal .ck-actions .ck-go{background:#275ff0;color:white;border-color:#275ff0}
+#clerkTerminal .ck-actions button:not(.ck-go) svg{color:#245dec}
+#clerkTerminal .ck-actions button:not(.ck-go):is(:hover,.selected){background:#e4efff;border-color:#6798f9;color:#1747be}
+.ck-foot{min-height:22px}
+@media(max-width:760px),(max-aspect-ratio:4/5){
+ #clerkTerminal.ck-live{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+ #clerkTerminal .ck-screen{padding:14px 15px max(10px,env(safe-area-inset-bottom));gap:12px;min-height:565px}
+ .ck-controls{gap:5px}.ck-controls button,.ck-square{min-height:34px;min-width:34px;border-radius:11px;padding:0 7px;font-size:13px}
+ .ck-shop{font-size:17px;gap:5px}.ck-shop svg,.ck-controls button:not(.ck-square) svg{display:none}
+ .ck-showcase{grid-template-columns:1fr;grid-template-rows:1.18fr minmax(0,1fr);gap:12px}
+ .ck-photo{border-radius:19px}
+ .ck-speaker{grid-template-columns:36% minmax(0,1fr);grid-template-rows:1fr;align-items:center}
+ .ck-actor{height:100%}.ck-actor canvas{object-position:center}.ck-actor:before{top:50%;bottom:auto;transform:translate(-50%,-50%)}
+ .ck-bubble{padding:14px;border-radius:18px;max-height:100%;overflow:auto}
+ .ck-caption{font-size:clamp(15px,3.75vw,28px);max-height:none}.ck-hint{font-size:12px;margin-top:6px}
+ .ck-actions{grid-template-columns:1fr 1fr;gap:8px}
+ #clerkTerminal .ck-actions button{font-size:clamp(15px,3.6vw,26px);min-height:clamp(43px,6vh,75px);border-radius:13px}
+ .ck-foot small,.ck-foot button{font-size:12px}.ck-foot button{min-height:24px}
+ .ck-config{padding:18px;gap:12px}.ck-mini{gap:10px}.ck-mini strong{font-size:15px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #clerkTerminal.ck-live{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+ #clerkTerminal .ck-screen{min-height:315px;gap:7px;padding:8px 15px}
+ .ck-showcase{grid-template-columns:1.3fr 1fr;grid-template-rows:1fr}
+ .ck-speaker{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.ck-actor canvas{object-position:center bottom}
+ .ck-bubble{padding:8px 12px;border-radius:12px}.ck-hint{display:none}.ck-caption{font-size:14px;max-height:22vh}
+ .ck-actions{grid-template-columns:1fr 1.2fr 1fr 1fr}
+ #clerkTerminal .ck-actions button{min-height:38px;font-size:14px}.ck-label h2{font-size:23px}.ck-price{font-size:18px}
+}

@@ -1,0 +1,18 @@
+.bound-chat-open>:not(.bound-video-conversation,#video-full-plan){display:none!important}
+.bound-chat-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0 16px;border-bottom:1px solid #cadaf1;margin-bottom:15px}
+.bound-chat-heading h1{font-size:22px;margin:0 0 4px}
+.bound-chat-heading p,.bound-chat-sender{font-size:13px;color:#415d7f;margin:0}
+.bound-chat-heading button{flex:none;min-height:40px;gap:5px}
+.bound-chat-messages{display:grid;gap:13px}
+.bound-chat-turn.by-user{text-align:right}
+.bound-chat-turn .dialogue-user,.bound-chat-turn .dialogue-assistant{margin-top:4px;margin-bottom:0;text-align:left}
+.bound-chat-turn .dialogue-assistant{border:1px solid #dce9f9}
+#video-chat-dock:not(.dialogue-dock) #video-chat-feedback{display:none}
+.bound-chat-feedback{display:flex;align-items:center;gap:8px;margin:0 8px 6px;color:#244c76;font-size:13px}
+.bound-chat-feedback span{max-height:4.5em;overflow:auto}
+.bound-chat-feedback button{flex:none;color:#135bb8;border:1px solid #cfe1fa;background:#f1f7ff;border-radius:8px;padding:5px 8px;font-size:12px}
+#video-chat-dock [data-bound-chat]{color:#135bb8;min-height:32px;padding:2px 4px;font-weight:650}
+#video-chat-dock [data-bound-chat][aria-expanded="true"]{display:none}
+#video-chat-dock:not(.dialogue-dock) .video-chat-meta{justify-content:space-between;flex-direction:row}
+#video-chat-dock:not(.dialogue-dock) .video-chat-meta .video-chat-details{margin-left:auto}
+@media(max-width:560px){.bound-chat-heading h1{font-size:19px}.bound-chat-messages{gap:11px}}

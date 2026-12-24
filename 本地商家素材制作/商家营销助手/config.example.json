@@ -1,0 +1,217 @@
+{
+  "image_provider": "site",
+  "models": {
+    "text": {
+      "adapter": "responses",
+      "url": "https://api.openai.com/v1/responses",
+      "model": "gpt-6.1-terra",
+      "api_key_env": "OPENAI_API_KEY",
+      "request": {
+        "model": "${model}",
+        "store": false,
+        "instructions": "仅使用店主确认的事实，不虚构价格、活动、效果或评价。用简体中文按要求返回一个 JSON 对象，不输出解释或 Markdown。",
+        "input": "${prompt}",
+        "text": {
+          "format": {
+            "type": "json_object"
+          }
+        }
+      },
+      "timeout": 120
+    },
+    "image": {
+      "adapter": "images",
+      "url": "https://8.211.190.85:9527/v1/images/generations",
+      "model": "gpt-image-2.6-flare",
+      "api_key_env": "OPENAI_P_API_TOKEN",
+      "mode": "json",
+      "request": {
+        "model": "${model}",
+        "prompt": "${prompt}",
+        "size": "${size}",
+        "n": 1,
+        "quality": "medium",
+        "output_format": "png"
+      },
+      "response_path": "data.0.b64_json",
+      "timeout": 180
+    },
+    "image_edit": {
+      "adapter": "images",
+      "url": "https://8.211.190.85:9527/v1/images/edits",
+      "model": "gpt-image-2.6-sunburst",
+      "api_key_env": "OPENAI_P_API_TOKEN",
+      "mode": "multipart",
+      "request": {
+        "model": "${model}",
+        "prompt": "${prompt}",
+        "size": "${size}",
+        "n": 1,
+        "quality": "high",
+        "output_format": "png"
+      },
+      "files": {
+        "image": "${reference_data_url}",
+        "mask": "${mask_data_url}"
+      },
+      "response_path": "data.0.b64_json",
+      "timeout": 180
+    },
+    "video": {
+      "adapter": "cmrouter_video",
+      "url": "https://api-cmrouter.congmaotech.com/v1/videos",
+      "model": "doubao-seedance-2-0-260128",
+      "api_key_env": "MARKETING_VIDEO_KEY",
+      "mode": "json",
+      "timeout": 180
+    },
+    "video_remix": {
+      "enabled": false,
+      "url": "",
+      "model": "",
+      "api_key_env": "MARKETING_VIDEO_REMIX_KEY",
+      "mode": "multipart",
+      "request": {
+        "model": "${model}",
+        "prompt": "${prompt}"
+      },
+      "files": {
+        "video": "${source_video}"
+      },
+      "response_path": "$",
+      "media_hosts": [],
+      "timeout": 180
+    },
+    "speech": {
+      "adapter": "realtime",
+      "url": "wss://api.openai.com/v1/realtime",
+      "model": "gpt-realtime-2.1-mini",
+      "api_key_env": "OPENAI_API_KEY",
+      "voice": "marin",
+      "timeout": 90
+    },
+    "asr": {
+      "adapter": "transcriptions",
+      "url": "https://api.openai.com/v1/audio/transcriptions",
+      "model": "gpt-transcribe",
+      "api_key_env": "OPENAI_API_KEY",
+      "mode": "multipart",
+      "request": {
+        "model": "${model}",
+        "languages[]": "${languages}",
+        "keywords[]": "${keywords}",
+        "prompt": "${prompt}"
+      },
+      "files": {
+        "file": "${audio_data_url}"
+      },
+      "response_path": "text",
+      "timeout": 120
+    },
+    "vision": {
+      "adapter": "responses",
+      "url": "https://api.openai.com/v1/responses",
+      "model": "gpt-6.1-terra",
+      "api_key_env": "OPENAI_API_KEY",
+      "request": {
+        "model": "${model}",
+        "store": false,
+        "instructions": "仅提取可见的商品特征作为待确认建议，不从图片猜测价格、时间、库存、成分或保质期。用简体中文按要求返回一个 JSON 对象，不输出解释或 Markdown。",
+        "input": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "${prompt}"
+              },
+              {
+                "type": "input_image",
+                "image_url": "${reference_data_url}",
+                "detail": "auto"
+              }
+            ]
+          }
+        ],
+        "text": {
+          "format": {
+            "type": "json_object"
+          }
+        }
+      },
+      "timeout": 120
+    }
+  },
+  "font_path": "",
+  "model_voice_map": {
+    "普通话": "marin",
+    "四川话": "marin",
+    "粤语": "marin",
+    "河南话": "marin"
+  },
+  "subtitle_font_family": "Noto Sans CJK SC",
+  "platform_rules": {
+    "小红书": {
+      "image_width": 1080,
+      "image_height": 1440,
+      "vertical_width": 1080,
+      "vertical_height": 1920,
+      "horizontal_width": 1920,
+      "horizontal_height": 1080,
+      "title_limit": 20,
+      "body_limit": 1000
+    },
+    "抖音": {
+      "image_width": 1080,
+      "image_height": 1440,
+      "vertical_width": 1080,
+      "vertical_height": 1920,
+      "horizontal_width": 1920,
+      "horizontal_height": 1080,
+      "title_limit": 60,
+      "body_limit": 1000
+    },
+    "快手": {
+      "image_width": 1080,
+      "image_height": 1440,
+      "vertical_width": 1080,
+      "vertical_height": 1920,
+      "horizontal_width": 1920,
+      "horizontal_height": 1080,
+      "title_limit": 60,
+      "body_limit": 1000
+    }
+  },
+  "cm_i2v": {
+    "enabled": false,
+    "protocol_verified": true,
+    "url": "https://api-cmrouter.congmaotech.com/v1/videos",
+    "model": "doubao-seedance-2-0-260128",
+    "duration": 5,
+    "ratio": "16:9",
+    "resolution": "720p",
+    "mode": "json",
+    "request": {
+      "model": "${model}",
+      "prompt": "${prompt}",
+      "input_reference": "${reference_data_url}",
+      "seconds": "${duration}",
+      "metadata": {
+        "resolution": "${resolution}",
+        "ratio": "${ratio}",
+        "generate_audio": false
+      }
+    },
+    "files": {},
+    "poll": {
+      "url": "https://api-cmrouter.congmaotech.com/v1/videos/${job_id}",
+      "id_path": "id",
+      "status_path": "status",
+      "success": ["completed", "succeeded", "done"],
+      "failure": ["failed", "error", "cancelled", "canceled", "expired", "incomplete"],
+      "content_url": "https://api-cmrouter.congmaotech.com/v1/videos/${job_id}/content",
+      "response_path": ""
+    },
+    "media_hosts": []
+  }
+}

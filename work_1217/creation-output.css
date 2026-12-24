@@ -1,0 +1,45 @@
+[data-creation-output] {
+  box-sizing:border-box; display:grid; gap:5px; width:100%; min-width:0;
+  padding:7px; color:#17345b; border:1px solid #dce8f8; background:#f4f8ff; border-radius:12px;
+  container-type:inline-size
+}
+[data-creation-output] :is(.co-heading,.co-line,.co-ratios) {
+  display:flex; min-width:0; align-items:center; gap:5px; margin:0; padding:0
+}
+[data-creation-output] :is(button,select) {
+  box-sizing:border-box; min-width:0; min-height:0; height:33px; margin:0;
+  padding:0 6px; font:inherit; font-size:13px; line-height:1.2; font-weight:600;
+  white-space:nowrap; color:#315276; border:1px solid #d6e4f8; border-radius:8px;
+  background-color:#fff; cursor:pointer
+}
+[data-creation-output] select { width:0; flex:1.2; padding-inline:4px; appearance:auto; background-image:none }
+[data-creation-output] .co-heading button {flex:1}
+[data-creation-output] .co-line b {margin-right:auto; font-size:13px; white-space:nowrap}
+[data-creation-output] .co-count {
+  display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px; margin-right:auto;
+  color:#1e3b5f; line-height:1.35; font-size:12px
+}
+[data-creation-output] .co-count b {margin-right:0}
+[data-creation-output] .co-count span {font-size:12px; color:#486484; white-space:nowrap}
+[data-creation-output] .co-required span {color:#994218; font-weight:600;white-space:normal}
+[data-creation-output] .co-line button {height:29px; color:#125ccb; border-color:transparent; background:transparent}
+[data-creation-output] .co-ratios button {flex:1; display:grid; align-content:center; justify-items:center; gap:1px; height:43px; padding:0}
+[data-creation-output] .co-ratios button b {position:relative}
+[data-creation-output] .co-ratios button[aria-pressed=true] b::before {
+  content:""; position:absolute; width:5px; height:9px; right:calc(100% + 6px); top:1px;
+  border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg)
+}
+[data-creation-output] .co-ratios small {display:block; margin:0; color:inherit; font-size:11px; line-height:1.2; font-weight:400; letter-spacing:-.35px}
+[data-creation-output] :is(.co-heading,.co-ratios) button[aria-pressed=true] {
+  color:#fff; background:#1a64d7; border-color:#1a64d7
+}
+[data-creation-output] button:focus-visible {outline:2px solid #133e7f; outline-offset:1px}
+@container (max-width:290px) {
+  [data-creation-output] :is(.co-heading,.co-line) :is(button,select) {padding-inline:2px; font-size:12px}
+  [data-creation-output] .co-heading select {flex:1.4}
+  [data-creation-output] .co-ratios {gap:3px}
+  [data-creation-output] .co-ratios small {font-size:10px}
+  [data-creation-output] .co-count {gap:1px 4px}
+  [data-creation-output] .co-count :is(b,span) {font-size:12px}
+  [data-creation-output] .co-ratios button[aria-pressed=true] b::before {right:calc(100% + 3px)}
+}

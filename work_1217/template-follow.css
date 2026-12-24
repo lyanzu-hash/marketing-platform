@@ -1,0 +1,92 @@
+/* Creation modes and source footage */
+.startgrid .methodset{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.startgrid .methodset button{padding:9px 2px;font-size:13px;line-height:1.4;white-space:nowrap;gap:4px;min-height:43px}
+.startgrid .methodset button svg{width:16px;height:16px}
+.startgrid .method-help{display:block;line-height:1.5;margin:6px 0 0}
+.startgrid .intro .setup-hint{color:#476685;font-size:13px;line-height:1.6}
+.flow .intro-caption{font-size:13px;line-height:1.6}
+.library-clip small{display:block;word-break:break-all}
+.library-clip .clip-preview{position:relative;display:flex}
+.library-clip .clip-preview svg{position:absolute;inset:0;margin:auto;color:white;filter:drop-shadow(0 1px 3px #132643aa)}
+.library-view{width:100%;max-height:56svh;border-radius:14px;object-fit:contain;background:#172338}
+#patternBox.following .pt-scroll{padding-top:14px}
+#patternBox .follow-progress{display:flex;align-items:center;justify-content:space-between;margin:0 auto 17px;gap:7px;max-width:600px}
+.follow-progress span{display:flex;align-items:center;color:#65768b;font-size:13px;font-weight:600;gap:6px}
+.follow-progress span b{display:inline-grid;place-items:center;background:#e5edf7;width:23px;height:23px;border-radius:50%;font:600 13px system-ui}
+.follow-progress span.at{color:#145fda}
+.follow-progress span.at b{background:#1768eb;color:white}
+.follow-progress span.done b{background:#d5e8ff;color:#145fda}
+#patternBox .follow-shots{padding:0;display:grid;gap:8px}
+#patternBox .follow-line{padding:10px;display:flex;width:100%;border:1px solid #e0e8f1;border-radius:14px;background:white;text-align:left;align-items:center;justify-content:flex-start}
+#patternBox .follow-line.active{border-color:#287af7;box-shadow:inset 0 0 0 .5px #287af7;background:#f9fcff}
+#patternBox .follow-line:disabled{opacity:1;background:#f7fbff}
+.follow-line .pt-mini em{position:absolute;left:4px;top:4px;background:#16293ac9;color:white;border-radius:4px;font:500 11px/17px sans-serif;padding:0 5px}
+.follow-line .pt-mini em.real{background:#047b61}
+.follow-line .follow-state{flex:none;font-size:12px;color:#1c62cf}
+#patternBox .follow-line p{margin:3px 0 0;color:#536781;font-size:13px;line-height:1.55}
+#patternBox .follow-tools{margin-top:12px;border-radius:13px;background:white;padding:12px 14px}
+.follow-tools small{margin-left:10px}
+.follow-actions{margin-top:9px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#patternBox .follow-status{font-size:12px;line-height:1.55;color:#526881;margin:9px 0 0}
+#patternBox .follow-status button{display:inline-flex;font-size:12px;margin-left:6px;min-height:22px;padding:1px 6px}
+#patternBox .library-view{display:block;max-height:48svh}
+.follow-count{margin-right:auto;color:#516b8b;font-size:13px}
+.follow-library{display:grid;gap:9px}
+#patternBox .follow-library .entry{width:100%;justify-content:flex-start;text-align:left;border-radius:12px;line-height:1.5}
+.follow-library .entry .grow{word-break:break-all}
+.follow-library .entry span{color:var(--b)}
+.follow-library .entry small{display:block}
+#templateDetails{display:grid;gap:13px;background:white;padding:18px;border-radius:14px}
+#templateDetails .follow-review{display:flex;gap:12px;align-items:center}
+.follow-review img{width:48px;height:43px;border-radius:7px;object-fit:cover}
+.follow-review img+img{margin-left:4px}
+.follow-review small{display:block}
+#templateDetails .follow-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.62fr) minmax(74px,.35fr);gap:12px}
+#templateDetails label{min-width:0;display:block;color:#2c4566;font-weight:600;font-size:13px}
+#templateDetails label :is(input,select){margin-top:6px;width:100%;height:42px;border:1px solid #d8e3f1;border-radius:10px;padding:8px 11px;background:white;color:#1a2e49;font-size:14px;font-weight:400}
+#templateDetails input[aria-invalid=true]{border-color:#b85023}
+#followQuestions{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}
+#followQuestions small{color:#526985;line-height:1.45}
+#followTopics{padding:0;border:0;container-type:inline-size}
+#followTopics summary{min-height:35px;line-height:35px;color:#155fc6;font-size:14px;font-weight:600}
+#followTopics summary small{margin-left:6px;font-weight:400}
+#followTopics .options{gap:6px;margin:2px 0 6px}
+#followTopics button{padding:6px 3px;min-height:38px;gap:3px;font-size:13px;white-space:normal}
+#followTopics button svg{width:14px;height:14px;stroke-width:2.5}
+#followTopics button:disabled{opacity:1;color:#68778b;cursor:not-allowed}
+#followTopics :is(button,summary):focus-visible{outline:2px solid #195ab6;outline-offset:1px}
+@container (max-width:285px){
+ #followTopics .options{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#followAlert{font-size:13px;color:#b34216}
+#followAlert:empty{display:none}
+@media(max-width:600px),(min-width:901px) and (max-width:1120px){
+ .startgrid .methodset button svg{display:none}
+ .startgrid .methodset button{font-size:12px}
+}
+@media(max-width:540px){
+ #patternBox .follow-progress{margin-bottom:12px;gap:2px}
+ .follow-progress span{font-size:12px;gap:4px}
+ .follow-progress span b{width:18px;height:18px;font-size:11px}
+ #patternBox .follow-line{padding:8px;gap:9px}
+ #patternBox .follow-line .pt-mini{flex-basis:66px;height:61px}
+ #patternBox .follow-line p{font-size:12px}
+ #patternBox .follow-line small{font-size:11px;margin-left:4px}
+ #patternBox .follow-line b{font-size:13px}
+ #patternBox .follow-tools{padding:10px}
+ #patternBox .follow-tools small{font-size:11px;display:block;margin-left:0}
+ .follow-actions{gap:6px}
+ #patternBox .follow-actions button{font-size:13px;padding:9px 2px;min-height:42px;white-space:nowrap}
+ #templateDetails{padding:12px;gap:11px}
+ #templateDetails .follow-fields{grid-template-columns:1fr 88px;gap:9px}
+ #templateDetails .follow-fields label:first-child{grid-column:1/-1}
+ #templateDetails .follow-review{gap:6px}
+ .follow-review img{width:30px;height:35px}
+ .follow-review img+img{margin-left:-9px;border-left:1px solid white}
+ .follow-review small{font-size:11px}
+}
+@media(max-width:370px){
+ #patternBox .follow-line .follow-state{display:none}
+ #patternBox .follow-actions button svg{display:none}
+ .startgrid .methodset{gap:4px}
+}

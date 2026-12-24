@@ -1,0 +1,27 @@
+.startgrid .creation-methods{display:grid;gap:8px;min-width:0}
+.startgrid .method-heading{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.startgrid .method-heading h2{margin:0;font-size:16px;line-height:1.45}
+.startgrid .method-heading .method-help{margin:0;line-height:1.5;font-size:12px;color:#546c8b}
+.startgrid .creation-methods .methodset{background:#f0f5fc;border-radius:12px;padding:4px;gap:3px}
+.startgrid .creation-methods .methodset button{border:1px solid transparent;border-radius:9px;min-height:38px;padding:6px 1px;background:transparent;color:#395574}
+.startgrid .creation-methods .methodset button:hover{background:#e5eefc}
+.startgrid .creation-methods .methodset button.on{border-color:#bed7fb;box-shadow:0 1px 4px #1e5dac12;background:white;color:#0e5ed5;font-weight:700}
+.startgrid .creation-methods .methodset button:focus-visible{outline:2px solid #246bd1;outline-offset:1px}
+.startgrid .creation-methods .methodset button svg{color:inherit}
+.startgrid .creation-methods .pt-entry{padding:5px 10px;border-radius:10px}
+#voiceBox .vfilm canvas{height:auto;max-height:100%}
+#voiceBox .vfilm{display:flex;align-items:center;justify-content:center}
+@media(max-width:900px){
+ #voiceBox .vcenter{height:43dvh}
+ #voiceBox .vmute{position:static;display:flex;gap:14px}
+ #voiceBox .vfilm{height:calc(100% - 64px)}
+}
+@media(max-width:540px){
+ .startgrid .method-heading{gap:2px 8px}
+ .startgrid .creation-methods{gap:6px}
+ .startgrid .method-heading .method-help{font-size:11px}
+}
+@media(max-width:365px){
+ .startgrid .creation-methods .methodset{gap:1px;padding:3px}
+ .startgrid .creation-methods .methodset button{font-size:11px;min-height:40px}
+}

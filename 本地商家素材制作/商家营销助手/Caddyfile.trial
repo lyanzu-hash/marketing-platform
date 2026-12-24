@@ -1,0 +1,10 @@
+{$TRIAL_DOMAIN} {
+    encode zstd gzip
+    request_body {
+        max_size 180MB
+    }
+    reverse_proxy app:8767 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto https
+    }
+}

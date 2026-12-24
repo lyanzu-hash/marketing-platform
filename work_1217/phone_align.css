@@ -1,0 +1,10 @@
+/* The mobile preview keeps the original phone layout. Center the fixed dock on its content. */
+@media(min-width:541px){
+  .head{max-width:415px;margin-inline:auto}
+  .head .nav{inset-inline:0;margin-inline:auto}
+  body:has(main.container:not([hidden]))::before{
+    content:"";position:fixed;inset:0;width:415px;max-width:100%;margin-inline:auto;
+    background:linear-gradient(160deg,#e1f0ff,#f3f8fe 75%);box-shadow:0 0 24px #213f6814;
+    pointer-events:none;z-index:-1
+  }
+}

@@ -1,0 +1,39 @@
+/* Keep the header, content and navigation on one responsive grid. */
+.library>.card>.row{margin-top:auto;align-items:stretch}
+.library>.card>.row>button{flex:1 1 0;min-width:0;padding-inline:6px}
+.library>.card>.bar>h3{min-width:0;overflow-wrap:anywhere}
+.library>.card>.bar>.pill{flex-shrink:0}
+.library>.card>.thumb{display:block;object-fit:cover;aspect-ratio:16/9;height:auto}
+.library>.card>p{overflow-wrap:anywhere;line-height:1.65}
+@media(min-width:901px){
+ .head>.container,main.container{width:min(1160px,93%);margin-inline:auto}
+ .head>.container .nav{position:static;display:flex;align-items:center;width:auto;flex:1;gap:clamp(15px,2vw,32px);margin:0 0 0 clamp(16px,3vw,48px)}
+ .head .nav button,.head .brand,.head .tools button{white-space:nowrap}
+ .library{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.45vw,21px)}
+ .library>.card>.bar>h3{font-size:17px}
+ .library>.card>.row button{min-height:42px;font-size:14px}
+}
+@media(min-width:901px) and (max-width:1010px){
+ .head .tools .helptext{display:none}
+ .head>.container .nav{gap:15px;margin-left:18px}
+ .library>.card{padding:13px}
+ .library>.card>.row button{font-size:13px}
+}
+@media(max-width:900px){
+ .head .nav{inset-inline:0;bottom:0;width:auto;max-width:none;margin-inline:auto;box-sizing:border-box;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:0;padding-inline:max(0px,calc((100vw - 700px)/2))}
+ .head .nav button{min-width:0;white-space:nowrap;justify-content:center;align-items:center}
+ main.container{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+@media(min-width:601px) and (max-width:900px){
+ .head>.container,main.container{width:min(93%,740px)}
+ .library{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ .library>.card{padding:14px}
+}
+@media(max-width:600px){
+ .library{grid-template-columns:minmax(0,1fr);gap:15px}
+ .library>.card>.row button{min-height:42px;font-size:14px}
+ .library>.card>.bar{margin:12px 0 6px}
+ .library>.card>.bar>h3{font-size:16px}
+ .library>.card>.thumb{border-radius:12px}
+}
+

@@ -1,0 +1,70 @@
+#patternBox .pt-gallery-note{font-size:13px;color:#486481}
+#patternBox .pt-photo{aspect-ratio:2.24/1}
+#patternBox .pt-photo:after{position:absolute;inset:0;content:"";background:linear-gradient(0deg,#09182e54,transparent 45%);pointer-events:none;z-index:1}
+.pt-photo .pt-playmark,.pt-tap svg{display:grid;place-items:center;position:absolute;inset:0;margin:auto;width:43px;height:43px;color:#fff;background:#0c1b327a;border:1.5px solid #ffffffda;border-radius:50%;box-shadow:0 2px 9px #10224220;z-index:2}
+.pt-playmark svg{width:22px;height:22px}
+#patternBox .pt-photo>span{left:auto;right:8px;padding:2px 6px;font-size:12px;z-index:2;font-variant-numeric:tabular-nums;background:#0a192dac}
+#patternBox .pt-caption>div{margin-top:7px}
+#patternBox .pt-caption strong,.pt-watch-title,.pt-controls,.pt-controls button{display:flex;align-items:center}
+#patternBox .pt-caption strong{font-size:13px;font-weight:600;gap:1px}
+#patternBox .pt-caption strong svg{width:13px;height:13px}
+#patternBox .pt-photo>img.pt-clerk{right:3%;height:96%;top:auto}
+#patternBox .pt-intro b{font-size:15px}
+#patternBox .pt-intro small{color:#60799c}
+#patternBox .pt-watch-title{margin:0 0 13px;justify-content:space-between;gap:8px}
+.pt-watch-title span{font-size:13px;line-height:1.5;background:#e2edff;color:#165ecc;border-radius:7px;padding:4px 9px;flex:none}
+#patternBox .pt-screen{overflow:hidden;background:#101622;border-radius:15px}
+.pt-theater{position:relative;aspect-ratio:16/9;max-height:55dvh;margin:auto;overflow:hidden}
+.pt-theater.tall{width:100%;height:min(52dvh,495px);aspect-ratio:auto;background:linear-gradient(140deg,#192942,#0a101d)}
+#patternBox .pt-theater video{display:block;position:absolute;width:100%;height:100%;inset:0;object-fit:contain;background:none;max-height:none;border-radius:0}
+#patternBox .pt-tap{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;width:100%;border-radius:0;background:#0611282e;padding:0}
+#patternBox .pt-tap svg{width:52px;height:52px;padding:11px}
+#patternBox .pt-tap span{color:#fff;background:#07152abc;padding:10px 16px;border-radius:24px;font-size:14px}
+#patternBox .pt-tap.playback{background:transparent}
+.pt-tap.playback>*{visibility:hidden}
+#patternBox .pt-controls{gap:11px;color:white;padding:2px 12px 2px 9px;height:48px;font-size:12px;font-variant-numeric:tabular-nums;line-height:1}
+#patternBox .pt-controls button{justify-content:center;background:none;color:white;font-size:13px;min-width:32px;height:40px;padding:0;white-space:nowrap}
+#patternBox .pt-controls svg{width:19px;height:19px}
+#patternBox input.pt-time{--done:0%;padding:0;min-width:30px;min-height:0;margin:0;border:0;height:26px;flex:1;background:transparent;cursor:pointer;appearance:none;box-shadow:none;border-radius:2px}
+.pt-time::-webkit-slider-runnable-track{background:linear-gradient(to right,#6cadff var(--done),#556277 var(--done));height:4px;border-radius:4px}
+.pt-time::-webkit-slider-thumb{appearance:none;background:white;border-radius:12px;width:12px;height:12px;margin-top:-4px}
+.pt-time::-moz-range-track{background:#556277;height:4px;border-radius:4px}
+.pt-time::-moz-range-progress{height:4px;background:#6cadff}
+#patternBox .pt-note{font-size:14px;color:#516989;margin:13px 1px 0;line-height:1.6}
+#patternBox .pt-match{min-width:185px}
+#patternBox .pt-watch-title.pt-guide{margin-bottom:0}
+#patternBox .pt-again{display:flex;align-items:center;gap:3px;font-size:13px;color:#1668df;background:none;padding:4px 0;white-space:nowrap}
+.pt-again svg{height:15px;width:15px}
+#patternBox .pt-card:focus-visible,#patternBox button:focus-visible,#patternBox .pt-time:focus-visible{outline:2px solid #69a8ff;outline-offset:-2px}
+@container(max-width:525px){
+ #patternBox .pt-photo{aspect-ratio:1.46}
+ .pt-photo .pt-playmark{height:36px;width:36px}
+ .pt-playmark svg{width:18px;height:18px}
+ #patternBox .pt-caption strong,#patternBox .pt-caption em{font-size:11px}
+ #patternBox .pt-caption{padding:9px 9px 11px}
+ #patternBox .pt-photo>span{right:5px;bottom:5px;font-size:11px}
+ #patternBox .pt-intro small{font-size:11px}
+ #patternBox .pt-watch-title{margin-bottom:11px}
+ #patternBox .pt-controls{gap:8px;padding-inline:5px 11px;height:43px}
+ #patternBox .pt-controls button{font-size:12px}
+ #patternBox .pt-match{min-width:0;flex:1.5}
+ #patternBox .pt-note{font-size:13px}
+}
+@container(max-width:338px){
+ #patternBox .pt-caption{padding-inline:6px}
+ #patternBox .pt-caption strong svg{display:none}
+ #patternBox .pt-caption em{padding-inline:3px}
+ #patternBox .pt-caption b{font-size:13px}
+ #patternBox .pt-intro b{font-size:13px}
+ #patternBox .pt-controls{gap:6px}
+}
+
+
+/* 给预览的播放条留出独立位置，字幕在画面内完整保留。 */
+.card.preview.flow .stage{display:flex;flex-direction:column;aspect-ratio:auto;height:auto}
+.card.preview.flow .stage canvas{height:auto;width:100%;max-height:unset;display:block;flex:none}
+.card.preview.flow .stage.tall canvas{height:min(45dvh,345px);max-width:100%;object-fit:contain}
+.card.preview.flow .stage .control{position:relative;inset:auto;flex:none;width:100%;background:#121b2b;padding-block:8px}
+.card.preview.flow .stage .control button{background:transparent}
+.card.preview.flow .stage .control button:hover{color:#c3dfff}
+

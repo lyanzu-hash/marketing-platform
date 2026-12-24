@@ -1,0 +1,24 @@
+# Python runtime and caches
+.merchant-py*/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Local trial state: accounts, workspaces, generated media, and local keys
+trial-data/
+trial.env
+*.dpapi
+
+# Downloaded models and local backups
+voice-models/
+backups/
+*.log
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+.test-tmp/

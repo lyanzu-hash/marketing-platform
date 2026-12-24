@@ -1,0 +1,6 @@
+Pillow>=10.0
+segno>=1.6,<2
+websockets>=14,<17
+numpy>=1.26,<3
+sherpa-onnx==2.0.4
+ffmpeg-binaries==1.1.0; sys_platform == 'win32' and platform_machine == 'AMD64'

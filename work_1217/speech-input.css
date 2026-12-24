@@ -1,0 +1,23 @@
+#video-chat-dock .speech-launch{height:40px;width:40px;flex:none;border-radius:50%;display:grid;place-items:center;padding:0;background:#e4efff;color:#155cc9;border:0}
+#video-chat-dock .speech-launch:hover{background:#d8e8ff}
+#video-chat-dock .speech-launch svg,#speechBox #sp-meter svg{width:21px;height:21px;stroke:currentColor;fill:none}
+#speechBox{box-sizing:border-box;border-radius:22px;width:min(94vw,425px);max-width:none;padding:0;max-height:92dvh;overflow:auto;color:#173451;background:white;border:0;line-height:1.55;box-shadow:0 20px 95px #0c29573b}
+#speechBox [hidden]{display:none!important}
+#speechBox::backdrop{background:#0b23495c;backdrop-filter:blur(4px)}
+#speechBox .sp-header,#speechBox .sp-foot{display:flex;align-items:center;justify-content:space-between;padding:14px 19px;gap:8px}
+#speechBox .sp-header h2{font-size:19px;line-height:1.5;margin:0}
+#speechBox button{height:42px;border:0;background:#edf4fd;color:#1457bd;cursor:pointer;font-size:15px;font-weight:600;border-radius:12px;justify-content:center;display:flex;align-items:center}
+#speechBox #sp-close{width:36px;height:36px;color:#63788f;padding:0;background:#f4f7fc}
+#speechBox .sp-body{padding:6px 21px 12px;text-align:center;font-size:15px}
+#speechBox #sp-meter{display:flex;align-items:center;gap:10px;margin:auto auto 12px;width:fit-content;height:54px;padding:0 20px;border-radius:30px;color:#1b66d4;background:#ecf4ff}
+#speechBox #sp-meter div{display:flex;align-items:center;gap:3px}
+#speechBox #sp-meter i{display:block;background:#2270da;border-radius:3px;width:3px;height:5px;transition:height .1s}
+#speechBox #sp-clock{margin:4px 0;color:#2260c3;font-size:13px;font-variant-numeric:tabular-nums}
+#speechBox #sp-example{margin:12px 0 8px;font-size:14px;color:#385677}
+#speechBox #sp-tip{margin:8px 0 0;color:#576c85;line-height:1.6;font-size:13px}
+#speechBox #sp-text{display:block;width:100%;box-sizing:border-box;margin-top:14px;border:1px solid #aac8f6;background:#f7faff;color:#173451;border-radius:12px;font-size:16px;line-height:1.6;padding:10px 12px;resize:vertical;height:auto}
+#speechBox #sp-file{margin:8px auto 0;padding:0 15px}
+#speechBox .sp-foot button{flex:1;white-space:nowrap;padding:0 7px}
+#speechBox #sp-send,#speechBox #sp-done{flex:1.6;background:#1765de;color:white}
+#speechBox #sp-send:disabled{opacity:.5}
+@media(max-width:380px){#video-chat-dock .video-chat-compose{gap:2px}#video-chat-dock #video-chat-input::placeholder{font-size:14px}}

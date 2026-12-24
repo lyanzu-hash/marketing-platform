@@ -1,0 +1,15 @@
+.layout [hidden]{display:none!important}
+.workspace-store{margin-left:auto;max-width:115px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:#1b487d;background:#ffffff96;border-radius:16px;padding:7px 10px;font-size:12px;font-weight:700}
+.content.workspace-content{padding:12px 14px 20px}
+.review-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #e0ebf9;background:#ffffffc9;border-radius:13px;margin:0 0 15px}
+.review-tabs button{min-height:34px;white-space:nowrap;color:#4a6584;font-size:12px;border-radius:9px}
+.review-tabs button.active{background:#e2eeff;color:#1262db;font-weight:700}
+.workspace-open .bottom{padding-top:3px}
+.workspace-open .bottom .nav{margin-top:0;border-top:0}
+::slotted(main.container){width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
+@media(min-width:901px){
+ .wide.workspace-open #view.content{padding-top:23px;width:min(1160px,92%);padding-bottom:30px}
+ .wide .review-tabs{width:min(470px,100%);margin-bottom:19px}
+ .wide.workspace-open .bottom{display:none}
+}
+

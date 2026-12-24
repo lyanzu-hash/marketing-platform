@@ -1,0 +1,135 @@
+/* The editor and the preview can sit side by side or share a single column. */
+.startgrid .topic-editor {
+  container-type:inline-size;
+  grid-template-columns:minmax(0,1fr);
+  gap:7px;
+}
+.topic-heading,.topic-label,.topic-plan-head {
+  display:flex;
+  align-items:center;
+  gap:3px 8px;
+  min-width:0;
+}
+.topic-heading,.topic-plan-head {flex-wrap:wrap}
+.topic-heading small,.topic-plan-head small {white-space:nowrap;font-variant-numeric:tabular-nums}
+.topic-editor small,.topic-plan small,.topic-text.muted {color:#526985}
+.topic-heading .link,.topic-plan-head small {margin-left:auto}
+.topic-editor .link,.topic-plan .link {
+  min-height:29px;
+  gap:3px;
+  flex:none;
+  color:#115ec9;
+  white-space:nowrap;
+}
+.topic-editor button svg {width:16px;height:16px}
+.topic-editor .concern-options button {
+  gap:4px;
+  min-height:36px;
+  padding:6px 3px;
+  color:#375478;
+  background:#f3f6fa;
+  line-height:1.4;
+}
+.topic-editor .concern-options button.on {
+  color:#0f58c2;
+  background:#eaf3ff;
+  box-shadow:inset 0 0 0 1px #82b1f6;
+}
+.topic-editor .concern-options svg {width:14px;height:14px;stroke-width:2.6}
+.topic-editor button[aria-disabled=true] {
+  cursor:not-allowed;
+  color:#68778b;
+  text-decoration:none;
+}
+.topic-editor button:focus-visible,.topic-plan button:focus-visible {
+  outline:2px solid #195ab6;
+  outline-offset:1px;
+}
+.topic-editor .topic-help {line-height:1.5}
+.topic-editor .topic-help.reached {color:#94440e;font-weight:600}
+.topic-line {display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+.topic-line #answer {margin:0}
+.topic-label label {
+  flex:1;
+  min-width:0;
+  font-size:13px;
+  font-weight:600;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+  cursor:text;
+}
+.topic-label .topic-remove {
+  flex:none;
+  width:29px;
+  height:29px;
+  border-radius:50%;
+  color:#5a718b;
+}
+.topic-label .topic-remove svg {width:18px;height:18px}
+.topic-line input::placeholder,#modal:has(#customReply) input::placeholder {color:#677992}
+.topic-line input[aria-invalid=true]:not(:focus) {border-color:#c4572c}
+.topic-line .topic-warning,#topicError {color:#a33116;line-height:1.5}
+.topic-warning:empty,#topicError:empty,.topic-plan #sentence:empty {display:none}
+
+.startgrid > .intro > .topic-plan {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:6px;
+  padding:10px 12px;
+  color:#183759;
+  background:#f2f7ff;
+  container-type:inline-size;
+}
+.topic-plan-head strong {font-size:14px}
+.topic-preview-row {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:3px 9px;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.topic-preview-row + .topic-preview-row {margin-top:6px;padding-top:6px;border-top:1px solid #dbe7f7}
+.topic-order {
+  flex:none;
+  padding:2px 7px;
+  background:#e0edff;
+  border-radius:6px;
+  font-size:12px;
+  line-height:1.45;
+  font-weight:600;
+  white-space:nowrap;
+  color:#1855a2;
+}
+.topic-preview-row b {min-width:5em;max-width:calc(100% - 76px);color:#274765}
+.topic-text {flex:1 0 10em;max-width:100%;min-width:0}
+.topic-plan .link {padding-inline:4px}
+
+#modal:has(#customReply) {max-height:90dvh}
+#modal:has(#customReply) .stack {gap:7px}
+#modal:has(#customReply) .field {margin:0}
+#modal:has(#customReply) :is(input + .field,.row) {margin-top:9px}
+@media (hover:hover) {
+  .topic-editor .concern-options button:not([aria-disabled=true]):hover {box-shadow:inset 0 0 0 1px #5996ed}
+  .topic-label .topic-remove:hover {color:#a33116;background:#fff0eb}
+}
+@media (max-width:900px) {
+  .topic-editor .concern-options button {min-height:41px}
+  .topic-editor .link,.topic-plan .link {min-height:36px}
+  .topic-label .topic-remove {width:36px;height:36px}
+  .topic-line input:not([type=checkbox]),#modal:has(#customReply) input {font-size:16px}
+  .topic-line input::placeholder,#modal:has(#customReply) input::placeholder {font-size:14px}
+}
+@container (max-width:325px) {
+  .topic-heading,.topic-label {gap:3px 5px}
+  .topic-heading h2 {font-size:15px}
+  .topic-heading .link,.topic-label .link {font-size:12px}
+  .topic-editor .concern-options button {font-size:13px;gap:2px}
+  .topic-preview-row {column-gap:6px}
+  .topic-preview-row b {min-width:4em}
+  .topic-text {flex-basis:8em}
+}
+@container (max-width:285px) {
+  .topic-heading .link svg,.topic-label .link svg {display:none}
+  .topic-editor .concern-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

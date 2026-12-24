@@ -1,0 +1,122 @@
+/* Do not let the longer product form determine where the next action appears. */
+.startgrid > .intro,
+main > .grid:has(.viewfinder) > .flow:last-child,
+main > .cutting > .flow:last-child {
+  align-self: start;
+}
+.startgrid > .intro > .cta,
+main > .grid:has(.viewfinder) > .flow > .action,
+main > .cutting > .flow:last-child > .action {
+  margin-top: 0;
+}
+.startgrid > .intro {
+  gap: 12px;
+  padding-block: 18px;
+}
+.startgrid > .intro > .hero {height:clamp(145px,calc(35svh - 140px),225px)}
+.startgrid > .intro > .concern-plan {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:3px 10px;
+  padding-block:9px;
+}
+.startgrid > .intro > .note {padding:9px 12px;line-height:1.5}
+.startgrid > .intro > .cta,
+main > .grid:has(.viewfinder) > .flow:last-child > .action {
+  position:sticky;
+  bottom:-30px; /* desktop #view has 30px of bottom padding */
+  z-index:3;
+  background:white;
+  padding-block:6px;
+}
+.startgrid :is(input,textarea,summary,button),
+main > .grid:has(.viewfinder) :is(input,textarea,summary,button) {scroll-margin-bottom:72px}
+
+/* Keep the product details and the review block together on laptop screens. */
+@media(min-width:901px) {
+  .startgrid > .form.flow {padding-block:17px;gap:9px}
+  .startgrid .concern-editor {gap:7px}
+  .startgrid .pt-entry {padding-block:7px}
+  .startgrid .written {padding-block:9px}
+  .startgrid .written p {margin-top:3px}
+  .startgrid .concern-free textarea {height:52px;min-height:52px}
+}
+
+/* Keep the full-plan link available without allocating an empty status row. */
+@media(min-width:540px) {
+  #video-chat-dock .video-chat-form {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    column-gap:9px;
+  }
+  #video-chat-dock .video-chat-meta {display:contents}
+  #video-chat-dock #video-chat-feedback {grid-row:1;grid-column:1/-1;margin:0 9px 5px}
+  #video-chat-dock #video-chat-feedback:empty {display:none}
+  #video-chat-dock .video-chat-compose {grid-area:2/1}
+  #video-chat-dock .video-chat-details {grid-area:2/2;min-height:40px}
+}
+@media(min-width:901px) and (max-height:880px) {
+  .startgrid > .intro {gap:9px;padding:14px 18px}
+  .startgrid > .intro > .hero {height:clamp(108px,calc(70svh - 410px),175px)}
+  .startgrid > .intro > .hero > div {padding:10px 12px}
+  .startgrid > .intro > .hero b {font-size:21px}
+  .startgrid > .intro > .reader img {max-height:100px;object-fit:contain}
+  .startgrid > .intro .easylist {gap:8px}
+  main > .grid:has(.viewfinder) > .flow {gap:10px;padding:14px 18px}
+  main > .grid:has(.viewfinder) .readout {padding:10px 12px;font-size:13px;line-height:1.55}
+  main > .grid:has(.viewfinder) .viewfinder {height:clamp(158px,25svh,220px)}
+  main > .grid:has(.viewfinder) .strip button > div {height:66px}
+}
+@media(max-width:900px) {
+  /* The action stays in the workspace scroller above the separate chat row.
+     Displaying its parent as contents makes the whole form its sticky range. */
+  main > .startgrid:has(.intro > .cta),
+  main > .grid:has(.viewfinder):has(.flow:last-child > .action) {
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    padding:14px 14px 6px;
+    border-radius:18px;
+    background:white;
+    box-shadow:var(--shadow);
+    overflow-wrap:anywhere;
+  }
+  main > .startgrid:has(.intro > .cta) > .intro,
+  main > .grid:has(.viewfinder) > .flow:last-child:has(> .action) {display:contents}
+  main > .startgrid:has(.intro > .cta) > .form,
+  main > .grid:has(.viewfinder):has(.flow:last-child > .action) > .flow:first-child {
+    padding:0 0 12px;
+    border:0;
+    border-bottom:1px solid var(--l);
+    border-radius:0;
+    box-shadow:none;
+    gap:11px;
+    min-width:0;
+  }
+  .startgrid > .intro > [data-creation-output] {order:-1}
+  .startgrid > .intro > .cta,
+  main > .grid:has(.viewfinder) > .flow:last-child > .action {
+    bottom:-20px; /* mobile #view has 20px of bottom padding */
+    padding:9px 0;
+    box-shadow:0 -8px 10px -10px #1c477650;
+    border-top:1px solid #e7eef7;
+  }
+  main > .grid:has(.viewfinder) > .flow:last-child > :not(.action),
+  .startgrid > .intro > :not(.cta) {min-width:0}
+  .startgrid > .intro > .hero {height:155px}
+}
+@media(max-width:540px) {
+  main > .startgrid:has(.intro > .cta) > .form {gap:9px}
+  .startgrid > .form .photo {aspect-ratio:1.1}
+  .startgrid .pt-entry {padding-block:7px}
+}
+@media(max-width:370px) and (max-height:700px) {
+  #patternBox.following .pt-scroll {padding-top:9px}
+  #patternBox.following .follow-progress {margin-bottom:7px}
+  #patternBox.following .follow-line {padding:6px 7px}
+  #patternBox.following .follow-line .pt-mini {height:53px;flex-basis:55px}
+  #patternBox.following .follow-line p {line-height:1.4}
+  #patternBox.following .follow-tools {margin-top:8px}
+}

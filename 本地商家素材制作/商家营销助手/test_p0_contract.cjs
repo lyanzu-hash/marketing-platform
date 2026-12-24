@@ -1,0 +1,55 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const root=path.resolve(__dirname,'../..'),dir=path.join(root,'outputs','商家营销助手_简版方案与原型');
+const branch=9, photo={branch,original:-1,video:false,el:{naturalWidth:1200,naturalHeight:900}};
+const vid=(duration,original=-1,b=branch)=>({branch:b,original,video:true,el:{videoWidth:1920,videoHeight:1080,duration}});
+for(const file of ['PC端_商家营销助手.html','手机端_商家营销助手.html']){
+ const html=fs.readFileSync(path.join(dir,file),'utf8');
+ const get=(a,b)=>html.slice(html.indexOf(a)+a.length,html.indexOf(b,html.indexOf(a)+a.length));
+ const basic=get('const storePatterns=','const patternNames');
+ const ctx=vm.createContext({console,storePatterns:vm.runInNewContext(basic.trim().replace(/;$/,'')),patternNames:Array.from(['生鲜果蔬','服饰零售','生活服务','餐饮','通用']),patternMethods:['模板跟拍','照片成片','数字主播','数字店员'],orders:[[0,1,2],[1,0,2],[2,1,0]],media:[vid(20),photo],activeStoreId:branch,route:'food'});
+ vm.runInContext(get('/* BEGIN P0 TEMPLATES */','/* END P0 TEMPLATES */')+'\nglobalThis.templates=p0Templates;',ctx);
+ vm.runInContext(get('/* BEGIN P0 WORKFLOW */','/* END P0 WORKFLOW */')+'\nglobalThis.workflow=p0Workflow;',ctx);
+ const {templates,workflow,storePatterns}=ctx;
+ assert.equal(templates.count(),36);
+ assert.deepEqual(Array.from(storePatterns,g=>g.length),[8,8,8,8,4]);
+ templates.install();assert.equal(templates.count(),36);
+ const names=new Set();
+ for(let s=0;s<4;s++)for(let i=4;i<8;i++){
+  const t=templates.get(s,i);assert(!names.has(t.title));names.add(t.title);
+  assert.equal(templates.stages(s,i,['img1','img2','img3']).length,3);
+  assert(templates.matches(storePatterns[s][i],s,i,t.title,''));
+  assert(templates.matches(storePatterns[s][i],s,i,'',String(t.asset)));
+  assert(!templates.matches(storePatterns[s][i],s,i,'not-found',''));
+ }
+ const cuts=[{m:0,sec:3,start:0},{m:0,sec:4,start:0},{m:0,sec:3,start:0}];
+ workflow.spread(cuts,[vid(20)]);
+ assert.deepEqual(cuts.map(x=>x.start),[5,8,12]);
+ const d={name:'招牌菜',sec:10,cuts,text:'一份米饭',making:'shoot'};
+ assert.equal(workflow.inspect(d,[vid(20)],branch,'mt','food').errors.length,0);
+ assert(workflow.inspect(d,[vid(4)],branch,'mt','food').errors.some(x=>x.includes('时长')));
+ assert(workflow.inspect(d,[vid(20,-1,4)],branch,'mt','food').errors.some(x=>x.includes('本店素材')));
+ assert(workflow.inspect({...d,text:'全网第一'},[vid(20)],branch,'mt','food').errors.some(x=>x.includes('宣传语')));
+ assert(workflow.inspect({...d,sec:15},[vid(20)],branch,'mt','food').errors.some(x=>x.includes('总时长')));
+ assert(workflow.inspect(d,[vid(20,0)],branch,'mt','food').sample);
+ const p={name:'菜品',sec:10,cuts:[{m:1,sec:3,start:0},{m:1,sec:4,start:0},{m:1,sec:3,start:0}],text:'',making:'photo'};
+ workflow.prepare(p,{guided:true},{focus:'套餐含一份米饭',channel:'mt'});
+ assert.deepEqual(p.cuts.map(c=>c.caption),['菜品','套餐含一份米饭','详情请查看商品']);
+ assert.equal(workflow.inspect(p,[vid(20),photo],branch,'mt','food').errors.length,0);
+ assert(html.includes("conversationFlow.start(text,'',ids,{channel:action"));
+ assert(html.includes('p0Workflow.mount(s)'));
+ assert(html.includes('p0Workflow.prepare(item,session,brief)'));
+ assert(html.includes('p0Workflow.panel(d,mode)'));
+ assert(html.includes("!p0Workflow.valid(d,'mt')"));
+ assert(html.includes('正式营销需要 MP4'));
+ assert(html.includes('class="p0-encoded"'));
+ const aiClip={...vid(20),guideLabel:'AI生成片段 · 商品'};
+ assert(workflow.inspect(d,[aiClip],branch,'mt','food').warnings.some(w=>w.includes('AI 生成画面')));
+ assert(workflow.inspect({...d,aiVoice:true},[vid(20)],branch,'mt','food').warnings.some(w=>w.includes('AI 配音')));
+ assert(html.includes('/* BEGIN AI VIDEO FLOW */'));
+ assert(html.includes("api('/api/cm-i2v'"));
+ assert(html.includes("api('/api/materials/voice'"));
+ assert(html.includes("api('/api/materials/edit'"));
+ assert(html.includes('继续查询进度，不重复生成'));
+ assert(html.includes('用已核对的优化图制作照片视频'));
+ console.log('PASS',file,'36 templates / search / 3-shot guides / verified copy / distributed cuts / export quality checks');
+}

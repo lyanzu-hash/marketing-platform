@@ -1,0 +1,115 @@
+#remixBox {
+  width:min(746px,94vw);max-width:none;max-height:91svh;padding:0;overflow:hidden;
+  border:none;background:#fff;border-radius:22px;color:#102b4f;line-height:1.55;font-size:14px
+}
+#remixBox[open]:not([hidden]) {display:flex;flex-direction:column}
+#remixBox [hidden],#remixBox[hidden]{display:none!important}
+#remixBox::backdrop{background:#183a626e;backdrop-filter:blur(4px)}
+#remixBox :is(h2,h3,p,figure){margin:0}
+#remixBox h2{font-size:20px;flex:1}
+#remixBox h3{font-size:17px}
+#remixBox p,#remixBox small{color:#536884}
+#remixBox .rx-head,#remixBox .rx-footer{display:flex;align-items:center;gap:12px;padding:15px 22px;flex:none;border-bottom:1px solid #e4ebf6}
+#remixBox .rx-footer{border-top:1px solid #dee8f5;border-bottom:none;justify-content:space-between;padding-block:13px}
+#remixBox .rx-footer span{font-size:13px;color:#476386}
+#remixBox .rx-footer button{min-height:43px}
+#remixBox .rx-body{overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:20px 24px 23px;overscroll-behavior:contain}
+#remixBox .rx-icon{height:35px;width:35px;color:#425f80;justify-content:center;border-radius:10px;background:#f2f6fc}
+#remixBox .rx-error{color:#aa4214;font-size:13px}
+#remixBox .rx-error:empty{display:none}
+#remixBox .rx-sub{background:#f3f7fe;color:#476181;padding:12px 15px;border-radius:13px;font-size:13px}
+#remixBox .rx-start,#remixBox .rx-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#remixBox .rx-start section{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 136px auto;gap:12px;background:#f5f8fe;border:1px solid #dce8f7;border-radius:17px;padding:15px}
+#remixBox .rx-start h3{display:flex;align-items:center;gap:7px}
+#remixBox .rx-start h3 svg{width:20px;height:20px;color:#2369e6}
+#remixBox .rx-start p{margin-top:-7px;font-size:13px}
+#remixBox .rx-start :is(.primary,.btn){min-height:44px;width:100%;justify-content:center}
+#remixBox .rx-example{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:hidden;align-items:stretch;gap:2px;border-radius:13px;padding:0;background:white}
+#remixBox .rx-example img{width:100%;height:100%;object-fit:cover;min-height:0}
+#remixBox .rx-example span{position:absolute;inset:0;display:flex;align-items:end;gap:6px;background:linear-gradient(0deg,#051832dc,transparent 60%);padding:12px;color:white;font-size:14px}
+#remixBox .rx-example svg{width:17px;height:22px}
+#remixBox .rx-format{font-size:12px}
+#patternBox .pt-bar .pt-hub{padding:0;flex:none;color:#1765d4;font-size:14px}
+#patternBox .pt-bar h2.pt-heading{font-size:17px}
+#remixBox .rx-upload{display:flex;flex-direction:column;justify-content:center;padding:28px 7px;gap:5px;color:#174780;border-radius:16px;border:1px dashed #b9cce6;background:#f8fbff}
+#remixBox .rx-start .rx-upload{background:white;border-color:#8bb8fc;color:#1058c5;align-items:center}
+#remixBox .rx-upload b{font-size:16px}
+#remixBox .rx-upload svg{width:34px;height:34px;margin-bottom:6px}
+#remixBox .rx-choice,#remixBox .rx-clip{display:flex;justify-content:flex-start;text-align:left;white-space:normal;background:white;color:#183c65;border:1px solid #dbe6f4;border-radius:15px;gap:10px;padding:15px 12px;min-width:0;line-height:1.5}
+#remixBox .rx-choice i{display:grid;place-items:center;color:#2365c8;background:#e6efff;width:40px;height:40px;border-radius:13px;flex:none}
+#remixBox .rx-choice i svg{width:21px;height:21px}
+#remixBox .rx-choice.follow i,#remixBox .rx-choice.many i{background:#dff7f4;color:#08796f}
+#remixBox .rx-choice.style i,#remixBox .rx-choice.update i{background:#efeaff;color:#7350b6}
+#remixBox button.rx-choice:is(.many,.follow){background:#f8fcff;border-color:#c7dffa}
+#remixBox button:is(.rx-choice,.rx-upload,.rx-clip):hover{border-color:#4d94ef;background:#f1f7ff}
+#remixBox :is(.rx-choice,.rx-clip) span{flex:1;min-width:0}
+#remixBox :is(.rx-choice,.rx-clip) span b{font-size:15px}
+#remixBox :is(.rx-choice,.rx-reuse,.rx-source,.rx-option,.rx-clip) small{display:block;font-size:12px;margin-top:3px;font-weight:400}
+#remixBox :is(.rx-choice,.rx-clip)>svg{color:#6f89a7;width:16px}
+#remixBox .rx-source{display:flex;align-items:center;gap:16px;overflow-wrap:anywhere;padding:10px;background:#f2f6fc;border-radius:16px}
+#remixBox .rx-source video{display:block;width:45%;height:140px;background:#102138;border-radius:10px;object-fit:contain;flex:none}
+#remixBox .rx-source div{min-width:0}
+#remixBox .rx-source .link{margin-top:8px}
+#remixBox .rx-scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#remixBox .rx-scenes img{display:block;width:100%;height:clamp(70px,13svh,130px);object-fit:cover;border-radius:11px;background:#e8f0f7}
+#remixBox .rx-scenes figcaption{margin-top:5px;font-size:12px;color:#536784}
+#remixBox .rx-beats,#remixBox .rx-list,#remixBox .rx-options{display:grid;gap:8px}
+#remixBox .rx-beats>div{display:grid;grid-template-columns:22px minmax(0,1fr) 75px auto;align-items:center;gap:10px}
+#remixBox .rx-saved,#remixBox .rx-savebar{display:flex;align-items:flex-end;gap:12px}
+#remixBox .rx-saved{align-items:center;padding:8px 12px;background:#f4f8ff;border-radius:12px}
+#remixBox .rx-saved .rx-reuse{display:block;flex:1;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#remixBox .rx-savebar>label{flex:1}
+#remixBox .rx-clip img{width:86px;height:57px;border-radius:9px;object-fit:cover}
+#remixBox .rx-clip span{overflow-wrap:anywhere}
+#remixBox .rx-meter{width:100%;accent-color:#1766da}
+#remixBox .rx-result{display:block;width:100%;max-height:52svh;object-fit:contain;background:#132e4e;border-radius:12px}
+#remixBox .rx-body>label,#remixBox .rx-fields>label,#remixBox .rx-savebar label{display:grid;gap:6px;font-weight:600;min-width:0;font-size:13px}
+#remixBox input:not([type=checkbox]),#remixBox .rx-fields select{height:41px;min-width:0;font-size:14px;width:100%;border:1px solid #ccdaed;border-radius:9px;padding:7px 10px;color:#173559;background:white;font-weight:400}
+#remixBox .rx-fields{display:grid;grid-template-columns:minmax(0,1fr) 145px 95px;gap:12px}
+#remixBox .rx-option,#remixBox .rx-option label,#remixBox .rx-body>.rx-check{display:flex;gap:10px;align-items:center}
+#remixBox .rx-option{padding:7px 13px;background:#fff;border-radius:12px;border:1px solid #d8e4f3}
+#remixBox .rx-option:has(:checked){border-color:#5092f8;background:#f4f8ff}
+#remixBox .rx-option:has(:disabled){color:#6e8196}
+#remixBox .rx-option label{flex:1;cursor:pointer}
+#remixBox .rx-option input[type=number]{width:68px}
+#remixBox .rx-option input[type=checkbox],#remixBox .rx-check input{width:17px;height:17px;accent-color:#216be3;flex:none}
+#remixBox .rx-info{font-size:12px}
+.rx-switch{display:flex;flex-wrap:wrap;gap:7px}
+.rx-switch button{padding:6px 11px;border-radius:9px;color:#355271;background:#edf3fb;font-size:13px}
+.rx-switch button.on{background:#1a65da;color:white}
+@media(max-width:610px){
+ #remixBox{width:96vw;max-height:94svh;border-radius:17px}
+ #remixBox .rx-body{padding:13px;gap:11px}
+ #remixBox .rx-head,#remixBox .rx-footer{padding:10px 13px;gap:7px}
+ #remixBox .rx-head h2{font-size:17px}
+ #remixBox .rx-choices{grid-template-columns:minmax(0,1fr);gap:7px}
+ #remixBox .rx-choice{padding:8px 10px}
+ #remixBox .rx-start{grid-template-columns:minmax(0,1fr);gap:10px}
+ #remixBox .rx-start section{padding:12px;gap:10px;grid-template-rows:auto auto clamp(75px,13svh,106px) auto}
+ #remixBox .rx-start section:last-child{grid-template-rows:auto auto auto;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #remixBox .rx-start section:last-child :is(h3,p){grid-column:1/-1}
+ #remixBox .rx-start section:last-child .btn,#remixBox .rx-start .rx-upload{padding:10px 1px;gap:4px;min-width:0;display:flex;flex-direction:column;font-size:13px;white-space:normal}
+ #remixBox .rx-start .rx-upload b{font-size:13px}
+ #remixBox .rx-start .rx-upload small{display:none}
+ #remixBox .rx-start section:last-child button svg{width:19px;height:19px;margin:0}
+ #patternBox .pt-bar h2.pt-heading{font-size:15px}
+ #patternBox .pt-bar .pt-hub{font-size:13px}
+ #remixBox .rx-upload b{font-size:14px}
+ #remixBox .rx-upload small{font-size:11px;white-space:normal}
+ #remixBox .rx-source{gap:10px;padding:8px}
+ #remixBox .rx-source video{height:100px}
+ #remixBox .rx-source div b{font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ #remixBox .rx-fields{grid-template-columns:minmax(0,1fr) 92px}
+ #remixBox .rx-fields label:first-child{grid-column:1/-1}
+ #remixBox .rx-scenes{gap:6px}
+ #remixBox .rx-scenes img{height:72px}
+ #remixBox .rx-scenes figcaption{font-size:11px}
+ #remixBox .rx-option{padding:7px 8px;gap:6px}
+ #remixBox .rx-option label{gap:7px}
+ #remixBox .rx-beats>div{gap:5px;grid-template-columns:17px minmax(0,1fr) 61px auto}
+ #remixBox .rx-clip img{width:56px}
+}
+@media(max-width:360px){
+ #remixBox .rx-head small{display:none}
+ #remixBox .rx-choice i{width:32px;height:32px;border-radius:10px}
+}

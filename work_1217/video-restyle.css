@@ -1,0 +1,30 @@
+.restyle-panel,.restyle-panel .rs-group{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;min-width:0;color:#163052;line-height:1.55}
+.restyle-panel{font-size:14px;container-type:inline-size;overflow-wrap:anywhere}
+.restyle-panel [hidden]{display:none!important}
+.restyle-panel :is(.rs-options,.rs-tabs){display:flex;gap:6px}
+.restyle-panel .rs-tabs{background:#ecf2fb;padding:4px;border-radius:12px}
+.restyle-panel :is(button,textarea){font:inherit;box-sizing:border-box;border:1px solid #d6e3f4;background:white;color:#29486b;border-radius:10px}
+.restyle-panel button{min-width:0;cursor:pointer;justify-content:center;min-height:40px;padding:6px;font-size:13px;line-height:1.4;font-weight:600}
+.restyle-panel :is(.rs-options,.rs-tabs) button{flex:1}
+.restyle-panel .rs-tabs button{background:none;border-color:transparent;border-radius:9px;font-size:14px}
+.restyle-panel .rs-tabs button[aria-pressed=true]{background:white;color:#135fc9;box-shadow:0 1px 5px #11315b17}
+.restyle-panel .rs-options button[aria-pressed=true]{color:#115bcc;border-color:#6297f4;background:#edf5ff}
+.restyle-panel .rs-line{display:flex;gap:6px;justify-content:space-between;align-items:center}
+.restyle-panel .rs-line button{padding:0 3px;border:none;min-height:28px;color:#145fcf;background:transparent;flex-shrink:0}
+.restyle-panel .rs-group label{font-size:14px;display:block;color:#213e64;font-weight:600}
+.restyle-panel .rs-group textarea{display:block;min-height:90px;resize:vertical;line-height:1.55;margin-top:7px;padding:9px 11px;width:100%;font-weight:400}
+.restyle-panel .rs-group .rs-consent{display:flex;align-items:flex-start;font-weight:400;gap:8px;color:#455d7b;font-size:13px}
+.restyle-panel .rs-consent input{margin:2px 0 0;width:17px;height:17px;flex:none;accent-color:#1564e3}
+.restyle-panel button.rs-action{min-height:44px;font-size:15px;background:#1467e8;border-color:#1467e8;color:#fff}
+.restyle-panel button:disabled{cursor:default;opacity:.53}
+.restyle-panel :focus-visible{outline:2px solid #0e4596;outline-offset:1px}
+.restyle-panel small,.restyle-panel .rs-state{font-size:13px;font-weight:400;color:#526986;line-height:1.55}
+.restyle-panel .rs-state:empty{display:none}
+.restyle-panel .rs-state{color:#134fa8}
+.restyle-panel .rs-error{color:#a6371d}
+.restyle-panel progress{accent-color:#1467e8;width:100%}
+@container(max-width:355px){
+ .restyle-panel .rs-options button{font-size:12px;padding-inline:1px}
+ .restyle-panel .rs-group textarea{font-size:16px}
+ .restyle-panel .rs-tabs button{font-size:13px}
+}

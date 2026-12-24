@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#edf5ff">
+<title>账号登录 · 商家营销助手</title>
+<link rel="stylesheet" href="/trial.css">
+</head>
+<body class="trial trial-login">
+<main>
+  <section class="tr-intro" aria-labelledby="tr-product">
+    <div class="tr-brand">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9L12 2.5Z"/><path d="m8 11 4-2.6 4 2.6v4l-4 2.5-4-2.5zM12 2.5v5.9M3.5 7.5 8 11m12.5-3.5L16 11"/></svg></span>
+      丛茂智枢
+      <small>试用版</small>
+    </div>
+    <h1 id="tr-product">商家营销助手</h1>
+    <p>用商品照片或实拍视频制作短片，<br>导出美团发布素材，或加入门店轮播。</p>
+    <svg class="tr-art" viewBox="0 0 344 172" aria-hidden="true">
+      <g transform="translate(47 42) rotate(-9 77 51)">
+        <rect width="154" height="104" rx="12" fill="#fff"/>
+        <rect x="7" y="7" width="140" height="90" rx="7" fill="#b9dfef"/>
+        <circle cx="48" cy="36" r="16" fill="#fff3c6"/>
+        <path d="M7 67Q45 34 91 61L147 49V90Q147 97 140 97H14Q7 97 7 90Z" fill="#6fbdaf"/>
+        <path d="M7 80C51 84 100 38 147 56V90Q147 97 140 97H14Q7 97 7 90Z" fill="#197e83"/>
+        <circle cx="73" cy="52" r="18" fill="#17364c" opacity=".56"/>
+        <path d="M69 44L81 52L69 60Z" fill="#fff"/>
+      </g>
+      <g transform="translate(164 15) rotate(8 52 71)">
+        <rect width="109" height="142" rx="12" fill="#fff"/>
+        <rect x="7" y="7" width="95" height="128" rx="7" fill="#ffead1"/>
+        <path d="M25 28H73M25 38H56" stroke="#ac5a38" stroke-width="5" stroke-linecap="round"/>
+        <ellipse cx="56" cy="111" rx="35" ry="6" fill="#f1c5a0"/>
+        <path d="M76 78C103 70 96 101 74 96" stroke="#c16144" stroke-width="7" fill="none"/>
+        <path d="M24 72H81Q80 111 52 111Q24 111 24 72" fill="#da7050"/>
+        <ellipse cx="52.5" cy="72" rx="28.5" ry="9" fill="#f8af76"/>
+        <ellipse cx="52.5" cy="73" rx="24" ry="6" fill="#784533"/>
+        <path d="M46 58Q39 53 45 48M57 59Q50 53 57 46" stroke="white" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>
+      <path d="M286 83Q289 65 304 65Q289 62 286 47Q284 62 268 65Q284 68 286 83M302 40Q304 32 311 31Q304 30 302 22Q300 30 293 31Q300 32 302 40" fill="#397aee"/>
+    </svg>
+  </section>
+  <section class="tr-card" aria-labelledby="tr-title">
+    <h2 id="tr-title">账号登录</h2>
+    <p id="tr-hint" hidden></p>
+    <form method="post" id="tr-auth">
+      <label>账号
+        <input name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" placeholder="请输入账号">
+        <small id="tr-rule" hidden>3–32 位，可用中英文、数字及符号 _ . -</small>
+      </label>
+      <div>
+        <label for="tr-password">密码</label>
+        <div class="tr-password">
+          <input id="tr-password" name="password" type="password" autocomplete="current-password" required placeholder="请输入密码">
+          <button id="tr-eye" type="button" aria-label="显示密码" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M4 4L20 20"/></svg>
+          </button>
+        </div>
+      </div>
+      <label id="tr-confirm" hidden>确认密码
+        <input name="confirm" type="password" autocomplete="new-password" placeholder="请再次输入密码" disabled required>
+      </label>
+      <label id="tr-invite" hidden>邀请码
+        <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="请输入管理员提供的邀请码" disabled required>
+      </label>
+      <label id="tr-agreement" hidden><span><input name="accept_terms" type="checkbox" disabled> 我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener">试用服务与隐私说明</a></span></label>
+      <div class="tr-error" role="alert"></div>
+      <button class="tr-primary" type="submit">登录</button>
+    </form>
+    <div class="tr-switch"><span>首次使用？</span><button type="button">凭邀请码注册</button></div>
+    <noscript>请在浏览器中启用 JavaScript 后再使用。</noscript>
+  </section>
+</main>
+<script>
+(() => {
+  const form = document.querySelector('#tr-auth');
+  const {username, password, confirm, invite} = form.elements;
+  const error = form.querySelector('[role=alert]');
+  const submit = form.querySelector('[type=submit]');
+  const eye = document.querySelector('#tr-eye');
+  const change = document.querySelector('.tr-switch button');
+  const hint = document.querySelector('#tr-hint');
+  const setup = window.TRIAL_SETUP === true;
+  let mode;
+
+  function reveal(show) {
+    password.type = show ? 'text' : 'password';
+    eye.setAttribute('aria-pressed', String(show));
+    eye.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+  }
+
+  function display(register) {
+    mode = setup ? 'bootstrap' : register ? 'register' : 'login';
+    const create = mode !== 'login';
+    const title = setup ? '创建管理员' : register ? '商家注册' : '账号登录';
+    document.title = title + ' · 商家营销助手';
+    document.querySelector('#tr-title').textContent = title;
+    hint.hidden = !setup;
+    hint.textContent = setup ? '仅首次启动时需要创建管理员。创建后，可在账号面板邀请商家注册。' : '';
+    document.querySelector('#tr-rule').hidden = !create;
+    document.querySelector('#tr-confirm').hidden = confirm.disabled = !create;
+    document.querySelector('#tr-invite').hidden = invite.disabled = !register;
+    document.querySelector('#tr-agreement').hidden = form.elements.accept_terms.disabled = !register;
+    form.elements.accept_terms.checked = false;
+    password.autocomplete = create ? 'new-password' : 'current-password';
+    password.placeholder = create ? '请设置 8–128 位密码' : '请输入密码';
+    change.parentElement.hidden = setup;
+    change.previousElementSibling.textContent = register ? '已有账号？' : '首次使用？';
+    change.textContent = register ? '返回登录' : '凭邀请码注册';
+    submit.textContent = setup ? title : register ? '注册并登录' : '登录';
+    password.value = confirm.value = invite.value = error.textContent = '';
+    reveal(false);
+  }
+
+  display(false);
+  eye.onclick = () => reveal(password.type === 'password');
+  change.onclick = () => { display(mode === 'login'); username.focus(); };
+  form.oninput = () => { error.textContent = ''; };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const data = {username: username.value.trim(), password: password.value};
+    if (!data.username) { error.textContent = '请输入账号'; username.focus(); return; }
+    if (mode !== 'login') {
+      const n = Array.from(data.password).length;
+      if (n < 8 || n > 128 || !data.password.trim()) {
+        error.textContent = '密码需为 8–128 位，且不能全为空格';
+        password.focus();
+        return;
+      }
+      if (data.password !== confirm.value) {
+        error.textContent = '两次输入的密码不一致';
+        confirm.focus();
+        return;
+      }
+    }
+    if (mode === 'register') {
+      data.invite = invite.value.trim();
+      data.accept_terms = form.elements.accept_terms.checked;
+      if (!data.accept_terms) { error.textContent = '请先阅读并同意试用服务与隐私说明'; return; }
+    }
+    error.textContent = '';
+    const label = submit.textContent;
+    change.disabled = submit.disabled = true;
+    submit.textContent = '正在提交…';
+    try {
+      const response = await fetch('/api/trial/' + mode, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+      });
+      const result = await response.json();
+      if (response.ok && result.user) { location.replace(location.pathname); return; }
+      error.textContent = result.error || '提交失败，请检查输入后重试';
+    } catch {
+      error.textContent = '暂时无法连接服务，请稍后重试';
+    }
+    change.disabled = submit.disabled = false;
+    submit.textContent = label;
+  };
+})();
+</script>
+</body>
+</html>

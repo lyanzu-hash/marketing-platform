@@ -1,0 +1,73 @@
+.plan-title {gap:10px;margin:0 0 16px}
+.plan-title .plan-switch,.plan-sheet [hidden]{display:none!important}
+.plan-sheet > .form.flow{gap:16px}
+.plan-sheet .plan-product,.plan-sheet #productDetails{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.plan-product-top,.plan-product-info{display:flex;align-items:center;gap:10px;min-width:0}
+.plan-product-top{background:#f0f6ff;padding:10px 12px;border-radius:13px}
+.plan-product-top .link{margin-left:auto;flex:none;padding:6px 2px}
+.plan-product-top img{height:48px;width:56px;border-radius:9px;object-fit:cover}
+.plan-product-info span{overflow-wrap:anywhere;line-height:1.55}
+.plan-product-info b{font-size:16px;margin-right:10px}
+.plan-product-info em{display:inline-block;color:#1564da;font-size:14px;font-weight:650;font-style:normal}
+.plan-product-info small{display:block;color:#546b87;font-size:12px}
+.plan-sheet #productDetails .photos{margin:0}
+.plan-sheet .creation-methods{gap:8px}
+.plan-sheet .method-heading h2,.plan-sheet .topic-heading h2{font-size:17px}
+.plan-sheet .topic-editor{border-top:1px solid #e6edf7;padding-top:11px}
+.plan-sheet #extraSettings{margin-top:0}
+.plan-sheet #extraSettings summary{color:#446185;font-size:14px;padding:4px 0}
+.plan-sheet #extraSettings[open] .stack{padding-top:10px}
+.plan-sheet .intro .cta{display:flex;align-items:stretch;gap:9px}
+.plan-sheet .intro .cta .plan-back{flex:none;padding:0 18px;color:#1764cf;background:#eaf2ff;border:0;min-height:46px}
+.plan-sheet .intro .cta .primary{flex:1;width:auto;padding-inline:6px}
+.plan-sheet .topic-plan + .hero{order:0}
+.plan-sheet .topic-plan .topic-preview-row{line-height:1.55}
+.plan-sheet .intro #speakerSummary,.plan-sheet .intro #guestTalk,.plan-sheet .hero p{overflow-wrap:anywhere}
+.plan-steps{display:flex;background:white;padding:9px 12px;border-radius:15px;margin-bottom:12px;gap:6px}
+.plan-steps button{flex:auto;gap:6px;white-space:nowrap;color:#546987;font-size:14px;padding:8px 0;border-radius:9px;min-height:38px}
+.plan-steps i{border-radius:50%;width:20px;height:20px;background:#eaf1fb;font:600 12px/20px Arial}
+.plan-steps button.current{background:#eff6ff;color:#105ed7;font-weight:600}
+.plan-steps .current i{background:#246bea;color:white}
+.plan-sheet:is([data-stage="1"],[data-stage="2"],[data-stage="3"]) .intro > [data-creation-output],
+.plan-sheet:is([data-stage="1"],[data-stage="3"],[data-stage="4"]) .creation-methods,
+.plan-sheet:is([data-stage="1"],[data-stage="2"],[data-stage="4"]) .topic-editor,
+.plan-sheet:is([data-stage="2"],[data-stage="3"],[data-stage="4"]) :is(#extraSettings,#productDetails){display:none!important}
+.plan-sheet[data-stage="3"] .topic-editor{border:0;padding-top:0}
+@media(min-width:901px){
+ .plan-sheet > .intro{position:sticky;top:0}
+ .plan-sheet[data-stage="4"] .intro>[data-creation-output]{order:-1}
+ .plan-sheet[data-stage="4"]>.form{display:none}
+ .plan-sheet[data-stage="4"]{display:block;max-width:720px;margin-inline:auto}
+}
+@media(max-width:900px){
+ .plan-title{margin-bottom:11px}
+ .plan-title h1{font-size:20px}
+ .plan-title .plan-switch{display:flex!important;max-width:50%;overflow-wrap:anywhere}
+ .plan-title .plan-industry{display:none}
+ .plan-steps{padding:5px;gap:2px;margin-bottom:9px}
+ .plan-steps button{font-size:12px;gap:4px}
+ .plan-steps i{width:17px;height:17px;line-height:17px;font-size:11px}
+ main>.plan-sheet.startgrid:has(.intro>.cta)>.form.flow{gap:13px;border-bottom:0;padding-bottom:0}
+ main>.plan-sheet.startgrid>.intro>[data-creation-output]{order:0}
+ .plan-product-top{padding:8px;gap:4px}
+ .plan-product-info{gap:8px}
+ .plan-product-info b{font-size:15px}
+ .plan-product-info em{font-size:13px}
+ .plan-product-top img{width:45px;height:45px}
+ .plan-sheet .intro .cta .plan-back{padding-inline:14px;font-size:14px}
+ .plan-sheet .intro .cta .primary{font-size:15px}
+ .plan-sheet .method-heading h2,.plan-sheet .topic-heading h2{font-size:16px}
+ .plan-sheet .method-heading .method-help{font-size:12px}
+ .plan-sheet .topic-editor{padding-top:7px}
+ .plan-sheet:not([data-stage="0"]) .intro>:not(.cta){display:none}
+ .plan-sheet[data-stage="3"]>.intro>.topic-plan,.plan-sheet[data-stage="4"]>.intro>[data-creation-output]{display:grid}
+ .plan-sheet[data-stage="2"] .creation-methods .methodset{grid-template-columns:repeat(2,1fr);gap:6px;padding:6px}
+ .plan-sheet[data-stage="2"] .methodset button{min-height:52px;font-size:14px}
+ .plan-sheet[data-stage="2"] .methodset button svg{display:block}
+}
+@media(max-width:370px){
+ .plan-product-top .link svg{display:none}
+ .plan-product-info b{margin-right:6px}
+ .plan-sheet .intro .cta button.primary{font-size:14px}
+ .plan-sheet .intro .cta .plan-back{padding-inline:10px}
+}

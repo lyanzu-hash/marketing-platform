@@ -1,0 +1,46 @@
+#modal:has(#mtExport) {width:min(490px,95vw);max-height:94svh}
+#modal:has(#mtExport) .dialogtitle {margin-bottom:12px}
+#mtExport {display:grid;gap:14px;min-width:0}
+#mtExport .summary-item {display:flex;gap:11px;align-items:center;min-width:0}
+#mtExport .summary-item .thumb {width:52px;height:52px;object-fit:cover;border-radius:10px}
+#mtExport .summary-item b {overflow-wrap:anywhere}
+#mtExport .summary-item small {display:block;line-height:1.6}
+#mtExport fieldset {border:0;padding:0;margin:0;min-width:0}
+#mtExport legend {padding:0;font-size:14px;font-weight:600}
+#mtExport .chooser {background:#eef2f8;padding:4px;border-radius:11px;display:flex;gap:4px;margin-top:6px}
+#mtExport .chooser label {flex:1;position:relative;cursor:pointer;text-align:center;line-height:36px;border-radius:8px;font-weight:600;color:#55647d}
+#mtExport .chooser input {position:absolute;inset:0;cursor:pointer;margin:0;width:100%;height:100%;opacity:0}
+#mtExport .chooser label:has(:checked) {color:var(--b);background:white;box-shadow:0 1px 4px #16364f18}
+#mtExport label:has(:focus-visible) {outline:2px solid var(--b);outline-offset:2px}
+#mtExport .size-header {display:flex;align-items:center;gap:10px;margin-bottom:5px}
+#mtExport .size-header b {flex:1}
+#mtExport .size-header button {min-height:32px;font-size:13px;color:var(--b);font-weight:500}
+#mtExport .size-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#mtExport .size-options label {position:relative;display:flex;align-items:center;gap:9px;padding:10px 11px;border:1px solid #dbe1ec;border-radius:12px;line-height:1.4;cursor:pointer}
+#mtExport .size-options label:has(:checked) {border-color:var(--b);background:var(--soft);color:#144eb9;box-shadow:inset 0 0 0 .5px var(--b)}
+#mtExport .size-options input,#mtExport .verify input {margin:0;flex:none;width:17px;height:17px;accent-color:var(--b)}
+#mtExport .size-options input {margin-left:auto}
+#mtExport .size-options small {display:block;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#mtExport .size-options .shape {width:31px;height:31px;display:grid;place-items:center;flex-shrink:0;color:#71829b}
+#mtExport .shape i {display:block;border:1.6px solid currentColor;background:#8aa1c81a;border-radius:3px}
+#mtExport label:has(:checked) .shape {color:var(--b)}
+#mtExport .size-hint {display:block;margin-top:6px;font-size:12px;line-height:1.55}
+#mtExport .verify {align-items:flex-start;gap:8px;display:flex;font-size:13px}
+#mtExport .verify input {margin-top:2px}
+#mtExport .export-summary {font-size:13px;line-height:1.55;padding:10px 12px;border-radius:10px;background:#f4f7fb;color:#455a76}
+#mtExport .export-summary b {display:block;color:var(--f);font-size:14px;margin-bottom:3px}
+#mtExport .export-summary .warn {color:#935b15}
+#mtExport #exportNow {min-height:45px}
+@media(max-width:460px) {
+  #modal:has(#mtExport) {padding:17px}
+  #mtExport {gap:11px}
+  #mtExport .size-options label {gap:6px;padding:9px 8px}
+  #mtExport .size-options .shape {width:26px;transform:scale(.85)}
+  #mtExport .summary-item .thumb {width:45px;height:45px}
+  #mtExport .size-options small {font-size:11px}
+}
+@media(max-width:370px) {
+  #mtExport .size-options .shape {display:none}
+  #mtExport .size-options label {gap:4px}
+  #mtExport .size-header {gap:8px}
+}

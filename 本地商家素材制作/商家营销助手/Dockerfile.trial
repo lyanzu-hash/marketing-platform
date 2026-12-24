@@ -1,0 +1,38 @@
+FROM python:3.12-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONUTF8=1 MERCHANT_VOICE_MODELS=/models
+WORKDIR /srv/merchant
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ffmpeg fonts-noto-cjk ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10987 --create-home pilot && install -d -m 700 -o pilot -g pilot /state
+COPY 本地商家素材制作/商家营销助手/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY 本地商家素材制作/商家营销助手/runtime.py \
+     本地商家素材制作/商家营销助手/server.py \
+     本地商家素材制作/商家营销助手/model_bridge.py \
+     本地商家素材制作/商家营销助手/cm_i2v.py \
+     本地商家素材制作/商家营销助手/online_materials.py \
+     本地商家素材制作/商家营销助手/online-materials.html \
+     本地商家素材制作/商家营销助手/online-materials.js \
+     本地商家素材制作/商家营销助手/online-pcm.js \
+     本地商家素材制作/商家营销助手/local_video.py \
+     本地商家素材制作/商家营销助手/video_remix.py \
+     本地商家素材制作/商家营销助手/voice_clone.py \
+     本地商家素材制作/商家营销助手/consultation.py \
+     本地商家素材制作/商家营销助手/editor_media.py \
+     本地商家素材制作/商家营销助手/privacy.html \
+     本地商家素材制作/商家营销助手/speech_input.py \
+     本地商家素材制作/商家营销助手/local_materials.py \
+     本地商家素材制作/商家营销助手/phone_access.py \
+     本地商家素材制作/商家营销助手/trial_server.py \
+     本地商家素材制作/商家营销助手/trial_store.py \
+     本地商家素材制作/商家营销助手/trial_backup.py \
+     本地商家素材制作/商家营销助手/trial.html \
+     本地商家素材制作/商家营销助手/trial.js \
+     本地商家素材制作/商家营销助手/trial.css \
+     本地商家素材制作/商家营销助手/config.example.json \
+     本地商家素材制作/商家营销助手/AI商家营销_移动端交互Demo_V2.html ./
+COPY outputs/商家营销助手_简版方案与原型/PC端_商家营销助手.html \
+     outputs/商家营销助手_简版方案与原型/手机端_商家营销助手.html ./latest-demo/
+USER pilot
+ENTRYPOINT ["python", "trial_server.py","--data-dir","/state/live"]
+CMD ["serve","--bind","0.0.0.0","--port","8767"]
