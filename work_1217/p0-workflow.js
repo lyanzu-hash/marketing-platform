@@ -1,4 +1,4 @@
-// A short, deterministic route for a merchant's first real video. No external model is required.
+// Uploaded videos stay local. Photos use the authenticated Seedance workflow.
 const p0Workflow=(()=>{
  const clean=(v,n)=>String(v??'').replace(/[<>\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,n);
  const forbidden=/全网第一|全国第一|百分百保证|绝对有效|包治|100%有效|全网最低|效果永久|最好的|永久有效|一定见效|根治|最好吃/;
@@ -65,12 +65,11 @@ const p0Workflow=(()=>{
      else if(/商品介绍|介绍商品/.test(text))q.goal='intro';
      else if(d.goal==='visit'||/门店引流/.test(text))q.goal='visit';
      if(result.intent==='alternate')q.goal=q.goal==='detail'?'intro':'detail';
-     if(flash(q)&&q.format==='9:16')reply='闪购只支持横屏实拍，已保留横屏。';
+     if(flash(q)&&q.format==='9:16')reply='闪购默认横屏，已保留横屏。';
    }
    if(q.ad){
      if(before.price!==d.price)q.price=d.price||'';
      if(units.includes(d.priceUnit))q.unit=d.priceUnit;
-     if(q.photoAd&&flash(q)){q.channel='tv';reply='闪购需要实拍视频，原图广告已保留门店屏幕。'}
    }
    if(q.ad&&q.script&&q.script!==q.lastScript&&adBefore!==JSON.stringify([q.subject,q.focus,q.price,q.unit]))reply='已更新商品资料。原讲解稿已保留，请核对价格和卖点。';
    save(s);
@@ -98,7 +97,8 @@ const p0Workflow=(()=>{
    const story=cinemaEngine.plan(sector,q.goal,q.seconds);
    if(!ids.length)return [];
    const samples=Object.fromEntries(ids.map(id=>[id,analyses.get(media[id])||{}]));
-   const sequence=q.photoAd?[ids[0],ids[1]??ids[0],ids[2]??ids.at(-1)]:q.ad&&ids.length===1&&media[ids[0]].video?Array(3).fill(ids[0]):ids;
+   if(seedanceProduction.photos(ids))return seedanceProduction.plan(ids,q.seconds);
+   const sequence=q.ad&&ids.length===1&&media[ids[0]].video?Array(3).fill(ids[0]):ids;
    const cuts=cinemaEngine.arrange(sequence,media,story,samples);
    if(s.advice)cuts.forEach((c,i)=>{c.cinemaTitle=lessons[sector][i][0];c.camera=lessons[sector][i][1]});
    if(q.ad){
@@ -135,12 +135,12 @@ const p0Workflow=(()=>{
    q.step=2;
    function guidanceText(){
      if(!q.subject.trim())return '想宣传什么？可以先发照片，也可以直接告诉我商品和卖点。';
-     if(!s.materials.length)return '给我一份「'+q.subject+'」的'+(q.photoAd?'照片':flash(q)?'实拍视频':'照片或视频')+'，就可以看看效果。';
+     if(!s.materials.length)return '添加「'+q.subject+'」的'+(q.photoAd?'照片':'照片或视频')+'。照片将由 Seedance 生成动态视频。';
      return '素材已选好。看看下面的画面和讲解，想调整哪里直接告诉我。';
    }
    const redraw=()=>conversationFlow.draw(false);
    const ids=s.materials;
-   const flashHint=flash(q)?'<small class="q-hint">当前美团闪购只支持横屏实拍视频。</small>':'';
+   const flashHint=flash(q)?'<small class="q-hint">闪购使用横屏。AI 生成画面请按平台的实拍要求核对后再发布。</small>':'';
    let body='';
    {
      if(q.ad)body+='<b>'+(q.photoAd?'原图广告短片':'合成商品广告')+'</b>';
@@ -149,11 +149,10 @@ const p0Workflow=(()=>{
      if(q.ad)body+='<details class="q-extra" '+(q.price||q.script?'open':'')+'><summary>价格和讲解稿</summary><div class="q-pair">'+field('price','店内价（选填）',8,'如 99.90')+select('unit','计价单位',units.map(u=>[u,u]))+'</div>'+field('closing','收尾引导（选填）',18,'欢迎到店了解')+field('script','讲解稿（选填）',108,'留空按商品、卖点、价格编排')+'</details>';
    }
    {
-     body+='<details class="q-extra q-settings" '+(q.settingsOpen?'open':'')+'><summary>'+esc(summary(q).split(' · ').slice(q.subject?1:0).join(' · '))+'　修改</summary>'+'<div class="q-pair">'+select('channel','播放渠道',q.photoAd&&route==='flash'?[['tv','门店屏幕']]:[['mt','美团视频'],['tv','门店屏幕']])+
+     body+='<details class="q-extra q-settings" '+(q.settingsOpen?'open':'')+'><summary>'+esc(summary(q).split(' · ').slice(q.subject?1:0).join(' · '))+'　修改</summary>'+'<div class="q-pair">'+select('channel','播放渠道',[['mt','美团视频'],['tv','门店屏幕']])+
        select('format','视频规格',flash(q)?[['16:9','横屏 16:9']]:[['16:9','横屏 16:9'],['9:16','竖屏 9:16']])+
        '<label>时长（秒）<input name="seconds" type="number" min="3" max="90" step="1" value="'+q.seconds+'"></label>'+
        select('goal','营销目的',Object.entries(cinemaEngine.goals).map(([k,g])=>[k,g.label]))+'</div>'+flashHint+
-       (q.photoAd&&route==='flash'?'<small>当前闪购入口要求实拍视频，原图广告默认用于门店屏幕。</small>':'')+
        '<div class="q-options">'+[6,10,15,20,30].map(n=>button('seconds:'+n,n+' 秒',q.seconds===n?'chosen':'')).join('')+'</div>';
      body+='</details>';
    }
@@ -162,16 +161,16 @@ const p0Workflow=(()=>{
      body+='<section class="creation-note"><label for="quick-prompt">最终提示词</label>'+
        '<textarea id="quick-prompt" rows="4" maxlength="4096" aria-describedby="quick-note-help" placeholder="填写商品后会自动整理，也可以直接写"></textarea>'+
        '<div class="q-options"><button type="button" data-quick-copy>复制提示词</button><button type="button" data-quick-restore>恢复推荐词</button></div>'+
-       '<small id="quick-note-help">提示词随资料更新，可直接修改。本地制作按商品信息、素材和视频设置执行。</small></section></div>';
+       '<small id="quick-note-help">照片将提交给 Seedance 生成动态画面，提交前可以逐段修改提示词。已有视频按素材剪辑。</small></section></div>';
      body+=flashHint+
-       '<div class="q-options">'+button('add',I('plus')+(q.photoAd?'添加商品照片':flash(q)?'添加实拍视频':'添加照片或视频'),'chosen')+button('library','本店素材库')+'</div>'+
+       '<div class="q-options">'+button('add',I('plus')+(q.photoAd?'添加商品照片':'添加照片或视频'),'chosen')+button('library','本店素材库')+'</div>'+
        '<div class="q-library" hidden><div class="q-search">'+field('query','搜索素材',80,'文件名或标签')+
        select('filter','类型',q.photoAd?[['all','照片']]:[['all','全部'],['photo','照片'],['video','视频']])+select('sort','排序',[['new','最新'],['old','最早'],['name','名称']])+'</div><div class="q-list"></div></div>'+
        '<div class="q-selected"></div><div class="q-plan"></div>'+
        '<label class="q-agree"><input name="verified" type="checkbox" '+(q.verified?'checked':'')+'>我已核实卖点，并有权使用这些素材</label>';
    }
    root.innerHTML='<p class="dialogue-assistant current q-guide">'+esc(guidanceText())+'</p><section class="dialogue-card quick-card">'+
-     body+'<input type="file" name="files" multiple hidden accept="'+(q.photoAd?'image/*':flash(q)?'video/*':'image/*,video/*')+'">'+
+     body+'<input type="file" name="files" multiple hidden accept="'+(q.photoAd?'image/*':'image/*,video/*')+'">'+
      '<div role="status" class="q-status"></div><div class="q-footer"><button id="quickNext" type="button" class="primary">生成视频预览</button></div></section>';
    const find=sel=>root.querySelector(sel);
    const status=msg=>{find('.q-status').textContent=msg};
@@ -189,7 +188,7 @@ const p0Workflow=(()=>{
        q.ad&&q.price?'店内价 '+q.price+' 元 / '+q.unit:'',
        q.ad&&q.script?'讲解稿 '+q.script:'',
        q.ad?'结尾 '+(q.closing||'欢迎到店了解'):'',
-       ids.length?'按选择顺序使用 '+ids.length+' 份素材，保留真实外观，字幕简洁。':'用真实素材展示商品或服务，字幕简洁。'
+       ids.length&&seedanceProduction.photos(ids)?'保持主体和背景一致，镜头平稳推进，呈现自然的动态细节。':ids.length?'按选择顺序使用 '+ids.length+' 份素材，保留真实外观，字幕简洁。':'用真实素材展示商品或服务，字幕简洁。'
      ].filter(Boolean).join('\n');
    }
    function refreshNote(){
@@ -229,7 +228,7 @@ const p0Workflow=(()=>{
    function library(){
      const list=find('.q-list');
      if(!list)return;
-     const rows=ownClips().filter(({m})=>(!q.photoAd||!m.video)&&(!flash(q)||m.video)&&
+     const rows=ownClips().filter(({m})=>(!q.photoAd||!m.video)&&
        (q.filter==='all'||q.filter===(m.video?'video':'photo'))&&
        [clipName(m),m.file?.name].join(' ').toLowerCase().includes(q.query.trim().toLowerCase()));
      if(q.sort==='old')rows.reverse();
@@ -264,8 +263,7 @@ const p0Workflow=(()=>{
          return '<div class="dialogue-shot"><span>'+begin+'–'+t+' 秒</span><p>'+esc(c.cinemaTitle)+'<small>'+esc(c.camera)+'</small></p></div>';
        }).join(''):'<b>拍摄建议</b><p>'+esc(cinemaEngine.plan(sector,q.goal,q.seconds)[0].prompt)+'。一份素材也可以开始。</p>';
      }catch(err){area.textContent=err.message}
-     find('#quickNext').disabled=flash(q)&&ids.some(id=>!media[id].video);
-     if(flash(q)&&ids.some(id=>!media[id].video))area.textContent='请移除照片，换用实拍视频，或点击视频规格切换渠道。';
+     find('#quickNext').textContent=seedanceProduction.photos(ids)?'用 Seedance 生成视频':'剪辑已有视频';
    }
    function changeSelection(){
      q.verified=false;
@@ -351,7 +349,6 @@ const p0Workflow=(()=>{
        for(const file of files){
          if(homeVideoChat!==s)return;
          if(q.photoAd&&!file.type.startsWith('image/')){errors.push('请添加商品照片');continue}
-         if(flash(q)&&!file.type.startsWith('video/')){errors.push('闪购仅支持视频');continue}
          const existing=await existingClip(file);
          if(homeVideoChat!==s)return;
          if(existing&&ids.includes(existing.i))continue;
@@ -410,7 +407,6 @@ const p0Workflow=(()=>{
        retry();return;
      }
      if(!ids.length||ids.length>3||ids.some(id=>media[id]?.branch!==activeStoreId||media[id].original>=0))return status('请选 1–3 份本店素材。');
-     if(flash(q)&&ids.some(id=>!media[id].video))return status('当前闪购仅支持横屏实拍视频。');
      if(!q.verified)return status('请先核实卖点和素材使用权。');
      run(async()=>{
        await analyze();
@@ -422,6 +418,8 @@ const p0Workflow=(()=>{
          seconds:q.seconds,channel:q.channel,visual:q.format,method:ids.some(id=>media[id].video)?'shoot':'photo',
          openingShot:'wide',price:q.price||'',priceUnit:q.unit||'',closing:q.ad?(q.closing||'欢迎到店了解'):q.channel==='mt'?'详情请查看商品':'欢迎到店了解'});
        session.brief=session.engine.editPrompt(editor.value);
+       session.seedanceRatio=q.format;
+       session.seedancePrompt=editor.value;
        videoConsultations.delete('proposal:'+activeStoreId);
        makeVideoFromChat(session,session.materials);
      });
@@ -508,7 +506,7 @@ const p0Workflow=(()=>{
    }else spread(d.cuts,media);
    if(!s.guided)return;
    const words=[d.name,clean(brief.focus,26),brief.channel==='mt'?'详情请查看商品':'欢迎到店了解'];
-   d.cuts.forEach((cut,i)=>{cut.caption=words[i];if(i===1&&!words[i])cut.caption=d.name;if(s.cinemaCuts||media[cut.m].guideLabel?.startsWith('AI'))cut.fit='fit';else if(!media[cut.m].video)cut.fit=i===1&&sourcesCount(d)===1?'near':'fit';});
+   d.cuts.forEach((cut,i)=>{cut.caption=words[i]||d.name;if(s.cinemaCuts||media[cut.m].guideLabel?.startsWith('AI'))cut.fit='fit';else if(!media[cut.m].video)cut.fit=i===1&&sourcesCount(d)===1?'near':'fit';});
    if(s.cinemaCuts&&d.cuts.length<3){
     d.cuts[0].caption=clean(brief.focus,26)||d.name;
     if(d.cuts.length===2)d.cuts[1].caption=words[2];
@@ -526,7 +524,7 @@ const p0Workflow=(()=>{
      const n=d.cuts.length;
      const captions=Array.from({length:n},()=>[]);
      lines.forEach((line,i)=>captions[Math.min(i,n-1)].push(line));
-     d.cuts.forEach((c,i)=>{c.caption=captions[i].join('，')||words[i]});
+     d.cuts.forEach((c,i)=>{c.caption=captions[i].join('，')||words[i]||d.name});
      if(brief.focus&&!d.cuts.some(c=>c.caption.includes(brief.focus)))d.cuts[Math.min(n-1,1)].caption=brief.focus+' · '+d.cuts[Math.min(n-1,1)].caption;
      if(price&&!d.cuts.some(c=>c.caption.includes(d.price+'元')||c.caption.includes(price)))d.cuts.at(-1).caption=price+' · '+d.cuts.at(-1).caption;
    }

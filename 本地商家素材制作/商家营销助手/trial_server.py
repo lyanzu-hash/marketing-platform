@@ -80,6 +80,7 @@ class PilotHTTP(ThreadingHTTPServer):
         marker=self.app.DATA_ROOT/'.stop'
         if marker.exists() and not getattr(self,'stopping',False):
             self.stopping=True
+            self.app.cm_i2v.STOP.set()
             marker.unlink(missing_ok=True)
             threading.Thread(target=self.shutdown,daemon=True).start()
 
@@ -237,6 +238,7 @@ def pilot_handler(app,db,public,ai_enabled):
                 caps=app.cap()
                 caps['cm_i2v']=app.i2v_spec() if ai_enabled and user['ai_limit'] else {'available':False,'reason':'当前账号未开通外部 AI'}
                 caps['cm_i2v']['can_submit']=bool(caps['cm_i2v']['available'] and has_ai_quota(user))
+                caps['cm_i2v']['remaining']=None if user['ai_limit']==-1 else max(0,user['ai_limit']-user['ai_used'])
                 caps['phone_access']='trial'
                 if not ai_enabled or user['ai_limit']==0:
                     caps['models']={k:False for k in caps['models']}
@@ -582,6 +584,17 @@ def build_service(data, port=8767, public='', bind='127.0.0.1', ai_enabled=False
     if ai_enabled:
         from online_materials import OnlineMaterials
         service.online=OnlineMaterials(app.BRIDGE,data / 'accounts.sqlite3')
+        app.cm_i2v.STOP.clear()
+        for job in app.JOBS.values():
+            if (job.get('kind')=='cm_i2v' and job.get('cm_ticket') and job.get('polling_wait')
+                    and not job.get('cm_terminal') and job['status'] in ('queued','failed')):
+                with sqlite3.connect(app.DB) as connection:
+                    row=connection.execute('SELECT data FROM job_inputs WHERE id=?',(job['id'],)).fetchone()
+                if row:
+                    job['request']=app.load_input(row[0])
+                    job.pop('polling_wait',None)
+                    app.setstate(job,'queued','自动恢复原任务查询',error='')
+                    app.POOL.submit(app.run_cm_i2v,job)
     return service
 
 
@@ -702,6 +715,7 @@ def main():
                 except KeyboardInterrupt:pass
                 finally:
                     httpd.stopping=True
+                    httpd.app.cm_i2v.STOP.set()
                     httpd.server_close()
                     httpd.app.POOL.shutdown(wait=True)
 

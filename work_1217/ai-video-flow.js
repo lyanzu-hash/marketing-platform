@@ -8,7 +8,7 @@ const aiVideoFlow=(()=>{
    const options={cache:'no-store',headers:{'X-Trial-User':owner}};
    if(data!==undefined){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);}
    const response=await fetch(path,options);
-   if(!response.ok){const result=await response.json().catch(()=>({}));throw Error(result.error||'服务器暂时无法处理');}
+   if(!response.ok){const result=await response.json().catch(()=>({}));throw Object.assign(Error(result.error||'服务器暂时无法处理'),{status:response.status});}
    return binary?response.blob():response.json();
  }
  const token=()=>crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
@@ -146,7 +146,7 @@ const aiVideoFlow=(()=>{
        const v=c.cm_i2v||{};
        caps={vision:c.models?.vision===true,imageEdit:c.models?.image_edit===true,canSubmit:v.available&&v.can_submit,voice:c.models?.speech===true,limits:v};
        $('aiv-capabilities').textContent=(caps.vision?'商品理解：已配置；':'商品理解：未开通；')+(caps.imageEdit?'商品图优化：已配置（待实际效果确认）':'商品图优化：未开通')+'；'+(v.available?'图生视频：已配置 · '+v.duration+'秒 · '+v.ratio+' · '+v.resolution:(v.reason||'图生视频未配置接口'))+(v.available&&!v.can_submit?'；当前账号无剩余额度':'');
-       if(!v.available&&!caps.vision&&!caps.imageEdit)$('aiv-capabilities').textContent='当前未开通视频模型。可以编辑分镜，或用原图制作带字幕的广告短片。';
+       if(!v.available&&!caps.vision&&!caps.imageEdit)$('aiv-capabilities').textContent=v.reason||'当前未开通视频模型。';
        refreshButtons();
      }catch(error){banner.textContent=error.message;notice(error.message)}
    }
@@ -341,7 +341,7 @@ const aiVideoFlow=(()=>{
    box.replaceChildren(head,banner,grid,tasks,results);
    results.classList.add('ad-panel','aiv-content');tasks.classList.add('ad-panel','aiv-content');
    const backToLocal=document.createElement('button');
-   backToLocal.className='ad-primary';backToLocal.textContent='用原图直接制作广告短片';
+   backToLocal.className='ad-primary';backToLocal.textContent='用这张图制作 Seedance 广告';
    first.append(backToLocal);
    backToLocal.onclick=async()=>{
      if(busy)return;
@@ -419,16 +419,21 @@ const aiVideoFlow=(()=>{
    const view=homeFind('#view'),vv=window.visualViewport;
    const size=()=>{
      if(!own()||!grid.isConnected)return;
-     const rect=view.getBoundingClientRect(),padding=getComputedStyle(view);
+     const padding=getComputedStyle(view);
      grid.classList.toggle('ad-keyboard',!!vv&&vv.height<innerHeight-100);
      const viewportEnd=vv?vv.offsetTop+vv.height:innerHeight;
-     const end=Math.min(rect.bottom-parseFloat(padding.paddingBottom),viewportEnd-8);
+     // The view may size itself from this grid. Its bottom cannot bound the grid.
+     const bottomNav=homeFind('.bottom');
+     const navRect=bottomNav?.getBoundingClientRect();
+     const navVisible=navRect&&navRect.height>0&&getComputedStyle(bottomNav).display!=='none';
+     const end=Math.min(viewportEnd,navVisible?navRect.top:viewportEnd)-(parseFloat(padding.paddingBottom)||8);
      const h=Math.max(150,Math.floor(end-grid.getBoundingClientRect().top-view.scrollTop));
      if(grid.style.height!==h+'px')grid.style.height=h+'px';
    };
-   const observer=new ResizeObserver(size);observer.observe(view);observer.observe(head);
+   const observer=new ResizeObserver(size);observer.observe(head);
+   window.addEventListener('resize',size);
    vv?.addEventListener('resize',size);vv?.addEventListener('scroll',size);
-   box.addEventListener('close',()=>{observer.disconnect();vv?.removeEventListener('resize',size);vv?.removeEventListener('scroll',size)},{once:true});
+   box.addEventListener('close',()=>{observer.disconnect();window.removeEventListener('resize',size);vv?.removeEventListener('resize',size);vv?.removeEventListener('scroll',size)},{once:true});
    view.scrollTop=0;size();
    const list=$('ad-log'),message=$('ad-msg');
    const grow=()=>{message.style.height='44px';if(message.value)message.style.height=Math.min(110,message.scrollHeight)+'px'};
@@ -617,7 +622,7 @@ const aiVideoFlow=(()=>{
      if(/^(看看|看|查看|写|帮我写|生成)?(讲解稿|讲解|文案|口播稿)[？?。]*$/.test(text))return log(name?getter('ad-script')||'讲解稿还是空的，告诉我想怎么介绍。':'想介绍什么商品？告诉我名称和一个真实卖点，我来整理讲解稿。');
      if(/^(看看|看|查看|写|帮我写|生成)?(分镜|分镜方案)[？?。]*$/.test(text))return log((name?'「'+name+'」':'')+'可以这样拍\n'+story.map((s,i)=>(i+1)+'  '+(shotPrompts[i]||s.prompt)).join('\n')+'\n想换个拍法，可以说“第二镜改成拍包装细节”。');
      if(/^(怎么|如何)?(上传|添加|选择)(图片|照片|原图|商品照|商品照片)[?？]*$/.test(text))return log('点输入框左边的 ＋，选一张清晰的商品照片。');
-     if(/^(开始|帮我|直接|现在)?(生成|制作)(视频|短片|广告|广告短片)?[？?。]*$/.test(text))return log(!name||!original?hint():sample?'先在商品信息下方填写店名，创建后就能制作。':caps.canSubmit?'请核对分镜、授权和费用，再点击“生成当前镜头”。':'当前可点“用原图直接制作广告短片”，用照片和字幕合成。模型生成动态画面需先开通。');
+     if(/^(开始|帮我|直接|现在)?(生成|制作)(视频|短片|广告|广告短片)?[？?。]*$/.test(text))return log(!name||!original?hint():sample?'先在商品信息下方填写店名，创建后就能制作。':caps.canSubmit?'请核对分镜、授权和费用，再点击“生成当前镜头”。':'请先登录并开通图生视频，确认账号有剩余额度。');
      if(/^(下一步|继续|怎么做)$/.test(text))return log(hint());
 
      if(/^(?:查看|看看|我的|给我)?(?:成片|完整|最终|整片)?提示词(?:呢|在哪|是什么)?[?？。]*$/.test(text)){
@@ -700,7 +705,7 @@ const aiVideoFlow=(()=>{
    refreshButtons();
    if(sample){banner.textContent='可先修改分镜，创建门店后再制作。';refreshButtons()}
    else if(owner){discover();refresh()}
-   else {banner.textContent='登录试用服务并开通模型后可逐镜生成。当前可用原图直接制作广告短片。';$('aiv-tasks').textContent='登录后查看任务';btn('refresh').disabled=true;refreshButtons()}
+   else {banner.textContent='请登录试用服务使用 Seedance 生成视频。';$('aiv-tasks').textContent='登录后查看任务';btn('refresh').disabled=true;refreshButtons()}
 
 
 
@@ -746,5 +751,5 @@ const aiVideoFlow=(()=>{
    api('/api/capabilities').then(c=>{speechReady=c.models?.speech===true;generate.disabled=!speechReady;status.textContent=speechReady?'配音模型已配置，实际效果以返回音频为准。':'配音模型尚未开通。';}).catch(e=>{status.textContent=e.message});
  }
  document.addEventListener('click',e=>{if(e.target.closest('[data-av-voice]'))voice(getItem())});
- return {open,mount,leave,voice};
+ return {open,mount,leave,voice,api,fileData,token};
 })();

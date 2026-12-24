@@ -1,0 +1,28 @@
+.gh{color:#536887;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.gh .gh-line,.gh article{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.gh>.gh-line{margin-bottom:14px}
+.gh .gh-grow{flex:1;min-width:0}
+.gh strong{font-size:18px;color:#142f51}
+.gh button,.gh a,.gh select{display:inline-flex;align-items:center;background:white;color:#1158c6;border:1px solid #cfe2ff;text-decoration:none;border-radius:10px;max-width:100%;padding:8px 12px;font:inherit;cursor:pointer;min-height:40px}
+.gh button:hover,.gh a:hover,.gh button[aria-pressed=true],.gh [data-preview]{color:white;background:#1265eb}
+.gh button:disabled{opacity:.5;cursor:default}
+.gh article{background:white;padding:18px;border:1px solid #dbe9fb;border-radius:16px;margin:12px 0;gap:18px}
+.gh article img{width:104px;height:82px;object-fit:cover;border-radius:10px}
+.gh article>.gh-line{max-width:260px}
+.gh b{color:#1265eb}
+.gh .gh-ok{color:#087758}
+.gh .gh-issue{color:#ac4810}
+.gh progress{width:min(75%,380px);accent-color:#1265eb}
+.gh .gh-pages{justify-content:center}
+dialog.gh-preview{width:min(680px,94vw);border:0;border-radius:18px;background:white;padding:20px;max-height:90dvh;overflow:auto;margin:auto}
+dialog.gh-preview::backdrop{background:#0b204c85}
+.gh-preview video,.gh-preview img{display:block;width:100%;max-height:48vh;object-fit:contain;border-radius:10px;background:#101e32}
+.gh-preview img{max-height:24vh;background:#f1f6fc}
+.gh-preview details{margin-top:12px}
+@media(max-width:800px){
+ .gh article{gap:10px;padding:12px}
+ .gh article>.gh-line{flex-basis:100%;max-width:none}
+ .gh article img{width:64px;height:64px}
+ .gh select{width:100%}
+ .gh button,.gh a{padding:6px 9px}
+}

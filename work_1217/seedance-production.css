@@ -1,0 +1,14 @@
+#seedance-order{box-sizing:border-box;width:min(544px,94vw);max-height:90dvh;margin:auto;padding:22px;border:0;border-radius:18px;color:#16304b;background:white;overflow:auto;box-shadow:0 16px 70px #132b5240;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+#seedance-order::backdrop{background:#11244280}
+#seedance-order h2{font-size:20px;margin:0}
+#seedance-order p,#seedance-order [role=status]{color:#52667f;font-size:14px;margin:10px 0}
+#seedance-order .sd-shots>div{display:flex;gap:12px;margin:14px 0;align-items:flex-start}
+#seedance-order .sd-shots img{width:20%;aspect-ratio:1;object-fit:contain;background:#edf3fa;border-radius:10px}
+#seedance-order label{font-size:14px;flex:1;min-width:0}
+#seedance-order textarea{display:block;resize:vertical;width:100%;box-sizing:border-box;margin-top:6px;padding:9px;border:1px solid #c4d5ec;border-radius:8px;min-height:102px;font:inherit;color:inherit}
+#seedance-order .sd-permit{display:flex;align-items:flex-start;gap:8px}
+#seedance-order input{flex:none;width:17px;height:17px;margin:3px 0;accent-color:#1863ec}
+#seedance-order .sd-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:16px}
+#seedance-order button{min-height:44px;padding:9px 14px}
+#seedance-order button:disabled{opacity:.55}
+#seedance-order .sd-error{color:#a6351a}

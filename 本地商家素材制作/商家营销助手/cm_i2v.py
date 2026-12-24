@@ -8,11 +8,14 @@ import hashlib
 import json
 import re
 import time
+import threading
 from urllib.parse import urlsplit
 import model_bridge as mb
 
 HOST = 'api-cmrouter.congmaotech.com'
 KEY_ENV = 'MARKETING_VIDEO_KEY'
+STOP = threading.Event()
+class PollingPaused(mb.ModelError): pass
 TASK = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 
 def windows_key_bytes(value, *, protect):
@@ -125,7 +128,7 @@ def spec(cfg):
         data.update(model=cfg['model'],duration=cfg['duration'],ratio=cfg['ratio'],resolution=cfg['resolution'])
     return data
 
-def make(cfg,params,before_submit,ticket,progress,resume_id=None):
+def make(cfg,params,before_submit,ticket,progress,resume_id=None,on_status=None):
     error=problem(cfg)
     if error:raise mb.ModelError(error)
     key=mb.os.getenv(KEY_ENV,'').strip()
@@ -134,7 +137,16 @@ def make(cfg,params,before_submit,ticket,progress,resume_id=None):
     def request(url,method='GET',data=None,headers_extra=None,auth=True):
         if auth and not provider_url(url):raise mb.ModelError('凭据目标地址不匹配')
         hdr={**(headers if auth else {}),**(headers_extra or {})}
-        raw,typ=mb.http(url,method,data,hdr,timeout=120)
+        while True:
+            if STOP.is_set():raise PollingPaused('服务暂停，稍后继续查询原任务')
+            try:
+                raw,typ=mb.http(url,method,data,hdr,timeout=30 if method=='GET' else 120)
+                break
+            except (mb.ModelConnectionError,mb.UpstreamHTTPError) as exc:
+                if method!='GET' or isinstance(exc,mb.UpstreamHTTPError) and exc.status not in (408,429,500,502,503,504):raise
+                progress(0)
+                if on_status:on_status('查询连接暂时中断，等待恢复后继续查询原任务',None)
+                if STOP.wait(10):raise PollingPaused('服务暂停，稍后继续查询原任务')
         if typ=='application/json' or raw[:1] in (b'{',b'['):
             return mb.parse_json(raw)
         return raw
@@ -159,13 +171,18 @@ def make(cfg,params,before_submit,ticket,progress,resume_id=None):
             raise mb.ModelError('任务编号不合法')
     url=poll['url'].replace('${job_id}',job_id)
     success={x.lower() for x in poll['success']};failure={x.lower() for x in poll['failure']}
-    for attempt in range(1,241):
-        if attempt>1: time.sleep(5)
+    attempt=0
+    while True:
+        attempt+=1
+        if attempt>1 and STOP.wait(5):raise PollingPaused('服务暂停，稍后继续查询原任务')
         progress(attempt) # includes cancellation check in worker.
         reply=request(url)
         state=mb.dig(reply,poll['status_path'])
         if not isinstance(state,str) or not state.strip():raise mb.ModelError('任务状态无效，请续查原任务')
         if state.lower() in failure:raise mb.VideoTerminalError('供应商图生视频任务已结束且未成功，请查看平台记录')
+        if on_status:
+            waiting=state.lower() in ('queued','pending','submitted','waiting')
+            on_status('供应商排队中，自动查询原任务' if waiting else '供应商生成中，自动查询原任务',10 if waiting else 30)
         if state.lower() not in success:continue
         if poll.get('content_url'):
             data=request(poll['content_url'].replace('${job_id}',job_id))
@@ -185,4 +202,3 @@ def make(cfg,params,before_submit,ticket,progress,resume_id=None):
         if not isinstance(data,bytes) or len(data)<12 or len(data)>mb.MAX_RESULT or data[4:8]!=b'ftyp':
             raise mb.ModelError('供应商未返回有效 MP4，请续查原任务')
         return data
-    raise mb.ModelError('查询超时，可续查原任务，勿重复提交')

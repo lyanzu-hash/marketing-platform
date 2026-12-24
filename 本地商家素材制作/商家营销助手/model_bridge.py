@@ -42,6 +42,7 @@ EXT = {**AUDIO_EXT, 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp
 
 
 class ModelError(Exception): pass
+class ModelConnectionError(ModelError): pass
 
 class UpstreamHTTPError(ModelError):
     def __init__(self, status, message, retry_after=None):
@@ -110,7 +111,7 @@ def http(url,method='GET',payload=None,headers=None,timeout=120):
         raise UpstreamHTTPError(e.code, f'模型接口 HTTP {e.code}（{hint or "检查接口地址与请求字段"}）',
                                 int(retry) if re.fullmatch(r'[0-9]{1,8}', retry) else None) from None
     except (OSError, http_client.HTTPException):
-        raise ModelError('模型接口连接失败或超时，请核对调用记录后再重试') from None
+        raise ModelConnectionError('模型接口连接失败或超时，请核对调用记录后再重试') from None
     except ValueError:
         # urllib may include the invalid Authorization value in its exception.
         raise ModelError('模型请求地址或请求头无效，请检查服务端配置') from None

@@ -76,6 +76,8 @@ def restore_jobs():
                     if not row:continue
                     job['request']=compact_request(load_input(row[0]))
                 if job['status'] in ('queued','running','cancelling'):
+                    if job.get('kind')=='cm_i2v' and job.get('cm_ticket') and not job.get('cancel_requested'):
+                        job['polling_wait']=True
                     job.update(status='failed', error='上次服务中断，已完成素材保留；请重试未完成项', stage='等待恢复')
                     if job.get('kind') in ('cm_clip','cm_i2v'):
                         job['error']=('服务重启，可继续查询原任务。' if job.get('cm_ticket') else
@@ -620,13 +622,21 @@ def i2v_spec():
     return cm_i2v.spec(SETTINGS.get('cm_i2v'))
 
 def create_cm_i2v(payload,owner=None,reserve=None):
-    if set(payload)-{'shot_title'}!={'prompt','subject','image','request_id','client_store','confirm_cost'} or payload.get('confirm_cost') is not True:
+    if not isinstance(payload,dict) or set(payload)-{'shot_title','duration','ratio'}!={'prompt','subject','image','request_id','client_store','confirm_cost'} or payload.get('confirm_cost') is not True:
         raise ModelError('请提供商品参考图及拍摄要求，并确认本次可能计费')
+    cfg=SETTINGS.get('cm_i2v') or {}
+    duration=payload.get('duration',cfg.get('duration'))
+    ratio=payload.get('ratio',cfg.get('ratio'))
+    if 'duration' in payload or 'ratio' in payload:
+        if cfg.get('model')!='doubao-seedance-2-0-260128':
+            raise ModelError('当前模型不支持自定义时长和画幅')
+        if type(duration) is not int or not 4<=duration<=15 or ratio not in ('16:9','9:16','1:1','3:4'):
+            raise ModelError('每段需为 4–15 秒，画幅请选择 16:9、9:16、1:1 或 3:4')
     token=payload['request_id']
     if not isinstance(token,str) or not re.fullmatch('[A-Za-z0-9_-]{5,96}',token):
         raise ModelError('试片请求编号无效')
     subject=user_text(payload['subject'],'商品或服务',48)
-    prompt=user_text(payload['prompt'],'画面要求',400)
+    prompt=user_text(payload['prompt'],'画面要求',4096)
     title=user_text(payload.get('shot_title','商品展示'),'镜头名称',24)
     branch=user_text(payload['client_store'],'门店编号',50)
     image=payload['image']
@@ -635,7 +645,9 @@ def create_cm_i2v(payload,owner=None,reserve=None):
     with LOCK:
         prior=next((j for j in JOBS.values() if j.get('kind')=='cm_i2v' and j.get('owner')==owner and j['request'].get('request_id')==token),None)
         if prior:
-            if prior['request'].get('input_hash')!=digest:raise ModelError('该请求编号已有其他内容，请先核对任务记录')
+            if (prior['request'].get('input_hash')!=digest or
+                    any(k in payload and prior['request'].get(k)!=payload[k] for k in ('duration','ratio'))):
+                raise ModelError('该请求编号已有其他内容，请先核对任务记录')
             return prior
         cfg=SETTINGS.get('cm_i2v')
         issue=cm_i2v.problem(cfg)
@@ -647,11 +659,10 @@ def create_cm_i2v(payload,owner=None,reserve=None):
         im.thumbnail((2048,2048));rgb=Image.new('RGB',im.size,'white');rgb.paste(im,mask=im.getchannel('A'))
         buf=io.BytesIO();rgb.save(buf,'JPEG',quality=92)
         normalized='data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
-        # Only camera guidance, not generated promotional facts.
-        camera='以提供的真实商品图为唯一主体参考，保持商品形状、颜色、数量、包装及标识，不新增或替换商品；自然光、稳定运镜，不生成字幕、价格、标志或功效说明。商品：'+subject+'。运镜要求：'+prompt
+        camera='参考图主体：'+subject+'。画面要求：'+prompt+'\n保持原图主体和标识一致。字幕和价格由后期添加，不在画面上生成文字。'
         j={'id':uuid.uuid4().hex,'kind':'cm_i2v','owner':owner,'local':False,'protocol_hash':cm_i2v.fingerprint(cfg),
            'request':{'request_id':token,'facts':{'subject':subject},'prompt':camera,'source_image':normalized,'input_hash':digest,
-                      'client_store':branch,'shot_title':title,'camera_note':prompt,'duration':cfg['duration'],'ratio':cfg['ratio'],'resolution':cfg['resolution']},
+                      'client_store':branch,'shot_title':title,'camera_note':prompt,'duration':duration,'ratio':ratio,'resolution':cfg['resolution']},
            'status':'queued','stage':'等待提交图生视频','progress':0,'error':'','output':{},'created':time.time()}
         with reserve(False) if reserve else nullcontext():checkpoint(j)
         JOBS[j['id']]=j
@@ -686,7 +697,9 @@ def run_cm_i2v(job):
             job['cm_ticket']=task_id
             setstate(job,stage='已取得图生视频任务号',progress=15)
     def progress(attempt):
-        setstate(job,stage=f'正在查询原任务 · 第 {attempt} 次',progress=min(88,15+attempt))
+        setstate(job)
+    def upstream_status(stage,percent):
+        setstate(job,stage=stage,progress=percent)
     def before():
         setstate(job,stage='提交真实图生视频',progress=12)
         if BRIDGE.before_request:BRIDGE.before_request('cm_i2v')
@@ -694,6 +707,7 @@ def run_cm_i2v(job):
         cfg=SETTINGS.get('cm_i2v')
         if cm_i2v.fingerprint(cfg)!=job.get('protocol_hash'):
             raise ModelError('图生视频接口配置已变更，恢复原配置后再续查')
+        cfg={**cfg,'duration':r['duration'],'ratio':r['ratio']}
         setstate(job,'running','继续查询原任务' if job.get('cm_ticket') else '校验参考图',10,'')
         ref_path=file(job,'reference.png')
         if not ref_path.exists():
@@ -701,7 +715,7 @@ def run_cm_i2v(job):
             ref_bytes=io.BytesIO();ref.convert('RGB').save(ref_bytes,format='PNG')
             write(job,'reference.png',ref_bytes.getvalue())
         raw=cm_i2v.make(cfg,{'prompt':r['prompt'],'reference_data_url':r.get('source_image','')},
-                       before,ticket,progress,job.get('cm_ticket'))
+                       before,ticket,progress,job.get('cm_ticket'),upstream_status)
         setstate(job,stage='下载并检查成片',progress=95)
         path=file(job,'video.mp4');path.parent.mkdir(parents=True,exist_ok=True)
         tmp=path.with_suffix('.part')
@@ -721,6 +735,9 @@ def run_cm_i2v(job):
                        'height':video['height'],'requires_review':True,'review_flags':review_frames(path,ref_path)}
         setstate(job,'completed','图生视频已下载，待商家对照原图核验',100)
     except JobCancelled:pass
+    except cm_i2v.PollingPaused:
+        job['polling_wait']=True
+        setstate(job,'queued','服务暂停，启动后自动继续查询原任务',error='')
     except VideoTerminalError as exc:
         job['cm_terminal']=True
         setstate(job,'failed','平台任务已结束',error=str(exc))
@@ -928,6 +945,30 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/jobs':
             with LOCK:
                 jobs=sorted((j for j in JOBS.values() if j.get('owner')==self.owner),key=lambda x:x['created'],reverse=True)
+                query=parse_qs(urlsplit(self.path).query)
+                if query.get('view')==['videos']:
+                    store=query.get('store',[''])[0]
+                    group=query.get('group',['all'])[0]
+                    number=query.get('page',['1'])[0]
+                    number=int(number) if re.fullmatch('[1-9][0-9]{0,6}',number) else 1
+                    rows=[]
+                    counts=dict(all=0,active=0,completed=0,issue=0)
+                    for j in jobs:
+                        if j.get('kind') not in ('cm_i2v','cm_clip'):continue
+                        if store and str(j['request'].get('client_store',''))!=store:continue
+                        state=j['status']
+                        category='active' if state in ('queued','running','cancelling') else 'completed' if state=='completed' else 'issue'
+                        counts['all']+=1
+                        counts[category]+=1
+                        if group in ('all',category):rows.append(j)
+                    pages=max(1,(len(rows)+11)//12)
+                    number=min(number,pages)
+                    results=[]
+                    for j in rows[(number-1)*12:number*12]:
+                        record=snapshot(j)
+                        record.update(created=j['created'],duration=j['request'].get('duration'),ratio=j['request'].get('ratio'))
+                        results.append(record)
+                    return self.json(dict(jobs=results,counts=counts,page=number,pages=pages))
                 return self.json({'jobs':[snapshot(j) for j in jobs[:100]]})
         if path=='/api/bundle':
             try:

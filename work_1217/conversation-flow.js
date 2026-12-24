@@ -357,7 +357,7 @@ const conversationFlow=(()=>{
      s.feedbackAction='voice';
    }
    if(result.intent==='video'){
-     reply=s.quick?'选好素材并确认后，点「生成视频预览」。':d?(s.materials.length?'可以用已选素材制作视频。':'这条视频还没制作。选一张商品照片或一段实拍就能开始。'):'先告诉我想宣传什么，再选实拍素材做成视频。';
+     reply=s.quick?'选好照片后点「用 Seedance 生成视频」，已有视频可直接剪辑。':d?(s.materials.length?'可以用已选素材制作视频。':'这条视频还没制作。选一张商品照片或一段实拍就能开始。'):'先告诉我想宣传什么，再选实拍素材做成视频。';
      s.feedbackAction='video';
    }
    if(b?.focus&&!before.focus&&!s.materials.length&&!b.materialHint&&result.intent!=='alternate'&&before.subject){

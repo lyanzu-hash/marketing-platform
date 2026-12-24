@@ -19,6 +19,26 @@ import runtime
 from trial_server import build_service
 
 class VideoIntegration(unittest.TestCase):
+    def test_long_queue_and_transient_errors(self):
+        cfg=json.loads((runtime.ROOT/'config.example.json').read_text(encoding='utf8'))['cm_i2v']
+        cfg['enabled']=True
+        count=0
+        statuses=[]
+        def gateway(url,method='GET',*args,**kwargs):
+            nonlocal count
+            self.assertEqual(method,'GET')
+            if url.endswith('/content'):return b'\0\0\0\x18ftypisom','video/mp4'
+            count+=1
+            if count==1:raise mb.ModelConnectionError('timeout')
+            if count==2:raise mb.UpstreamHTTPError(503,'unavailable')
+            return (b'{"status":"queued"}' if count<245 else b'{"status":"completed"}'),'application/json'
+        with patch.dict(os.environ,{cm_i2v.KEY_ENV:'offline-only'}),patch.object(mb,'http',side_effect=gateway),patch.object(cm_i2v.STOP,'wait',return_value=False):
+            raw=cm_i2v.make(cfg,{},lambda:self.fail('must not submit'),lambda _:self.fail('already has ticket'),lambda _:None,
+                            resume_id='task_existing',on_status=lambda stage,pct:statuses.append((stage,pct)))
+        self.assertEqual(count,245)
+        self.assertIn('排队',statuses[2][0])
+        self.assertEqual(raw[4:8],b'ftyp')
+
     def test_seedance(self):
         cfg=json.loads((runtime.ROOT/'config.example.json').read_text(encoding='utf8'))['cm_i2v']
         self.assertFalse(cfg['enabled'])
