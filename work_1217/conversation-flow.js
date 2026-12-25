@@ -2,16 +2,17 @@
 // Save only serializable proposal data. Bind it to an item on material selection.
 const conversationFlow=(()=>{
  const stages=['内容','画面','关注点','尺寸'];
- const methods={photo:'图生视频',shoot:'实拍剪辑',speaker:'数字主播',avatar:'数字店员'};
+ const methods={photo:'图生视频',shoot:'实拍剪辑',speaker:'数字人 · 正面口播',avatar:'数字人 · 商品旁讲解'};
  const goals=['展示商品或服务','吸引顾客到店','引导顾客下单','邀请顾客咨询'];
  const key=()=>'proposal:'+activeStoreId;
  const active=()=>page==='edit'&&!step&&!!homeVideoChat&&!homeVideoChat.bound&&homeVideoChat.key===videoConsultationKey();
  const topicDraft=()=>active()?homeVideoChat.proposal:null;
  const pending=()=>{
    const s=videoConsultations.get(key());
-   return s?.brief?.subject||s?.input||(s?.quick?'快速制作':s?.materials?.length?'已选 '+s.materials.length+' 份素材':'');
+   return s?.brief?.subject||s?.input||s?.messages.find(m=>m.role==='user')?.text||(s?.quick?'快速制作':s?.materials?.length?'已选 '+s.materials.length+' 份素材':'');
  };
  function pause(){
+   localWorkspace.remember(homeVideoChat);
    if(homeVideoChat&&!homeVideoChat.bound&&(homeVideoChat.quick||homeVideoChat.brief||homeVideoChat.input||homeVideoChat.materials.length||homeVideoChat.messages.length>1))
      videoConsultations.set(key(),homeVideoChat);
    homeVideoChat=null;
@@ -19,7 +20,7 @@ const conversationFlow=(()=>{
  function resume(adopt=false){
    if(active())return $('#video-chat-input')?.focus();
    const s=videoConsultations.get(key());
-   if(!s)return startVideoChat();
+   if(!s)return director.live()?start('','',[],{channel:storeCreativePreferences.channel||'mt'}):startVideoChat();
    if(adopt===true){
      s.advice=true;s.adviceSeen=false;
      if(!s.quick&&!s.brief&&!s.input){s.quick=true;p0Workflow.init(s,{channel:'tv'})}
@@ -30,14 +31,16 @@ const conversationFlow=(()=>{
    go('edit');
  }
  function start(text='',method='',ids=[],options={}){
+   if(ids.length>3)return photoBatch.open(ids,text,chosen=>start(text,method,chosen,options));
    const {channel,subject}=options;
    step=shot=0;
    const s=homeVideoChat={...newVideoConsultation(false),key:videoConsultationKey(),source:null,
-      materials:ids.slice(0,3),preferred:method,stage:0,advice:!!options.advice,quick:Boolean(channel)};
+      materials:ids.slice(),preferred:method,stage:0,advice:!!options.advice,quick:Boolean(channel)};
    s.messages[0].text='今天想宣传什么？告诉我商品、服务或活动，我来安排一条短片。';
    if(s.quick)p0Workflow.init(s,options);
    go('edit');
    if(text.trim())onlineConsultation.submit(s,text);
+   else if((director.live()||onlineConsultation.enabled())&&director.active(s)&&ids.length)onlineConsultation.submit(s,director.analyzeText);
    else if(!s.quick)$('#video-chat-input')?.focus({preventScroll:true});
  }
  function applySizes(d,b){
@@ -189,7 +192,7 @@ const conversationFlow=(()=>{
      tiles(goals.map((str,i)=>[i,str,['让顾客看清实物或服务过程','用门店场景和到店提示收尾','说清规格和购买方式','邀请顾客了解详情或预约'][i]]),goals.indexOf(d.goal),'goal');
    if(s.stage===2)body='<h2>先给顾客看什么？</h2>'+
      tiles([['wide','整体外观','先看全貌，再讲细节'],['detail','细节特写','把最值得看的地方放在开头'],['scene','真实场景','从使用过程或门店开始']],b.openingShot||'wide','opening')+
-     '<h3>制作方式</h3><div class="dialogue-methods">'+Object.entries(methods).map(([id,title])=>btn('method:'+id,title,'','aria-pressed="'+(d.making===id)+'"')).join('')+'</div>';
+     '<h3>制作方式</h3><div class="dialogue-methods">'+['photo','shoot'].map(id=>btn('method:'+id,methods[id],'','aria-pressed="'+(d.making===id)+'"')).join('')+btn('people','数字人','','aria-haspopup="dialog" aria-pressed="'+['speaker','avatar'].includes(d.making)+'"')+'</div>';
    if(s.stage===3)body=customerTopics.edit(d)+'<div class="topic-plan dialogue-topic-preview">'+topicPreview(s)+'</div>';
    if(s.stage===4)body='<h2>准备在哪里播放？</h2>'+creationOutput.markup(d)+
      '<h3>视频时长</h3><div class="dialogue-methods">'+[...new Set([6,10,15,d.sec])].sort((x,y)=>x-y).map(sec=>btn('duration:'+sec,sec+' 秒','','aria-pressed="'+(sec===d.sec)+'"')).join('')+'</div>';
@@ -205,8 +208,9 @@ const conversationFlow=(()=>{
  }
  function renderThread(s){
    const history=s.messages.slice(1);
-   const lead=s.stage?'':history.at(-1)?.text;
-   let chat=history.slice(0,-1).map(({role,text})=>'<div class="dialogue-'+role+'">'+esc(text)+'</div>').join('');
+   const waiting=history.at(-1)?.role==='user';
+   const lead=s.stage||waiting?'':history.at(-1)?.text;
+   let chat=(waiting?history:history.slice(0,-1)).map(({role,text})=>'<div class="dialogue-'+role+'">'+esc(text)+'</div>').join('');
    if(s.stage)chat='';
    const body=!history.length&&!s.brief&&!s.quick?intro(s):chat+(s.stage?'':brand())+
      (lead?'<div role="status" class="dialogue-assistant current">'+esc(lead)+'</div>':'')+
@@ -234,7 +238,7 @@ const conversationFlow=(()=>{
    if(!s.quick&&!s.brief&&s.preferred==='avatar'){
      const note=document.createElement('section');
      note.className='creation-note';
-     note.innerHTML='<label for="clerk-brief">数字店员提示词</label><textarea id="clerk-brief" rows="4" maxlength="4096"></textarea><div><button type="button" data-clerk-copy>复制提示词</button><button type="button" data-clerk-reset>恢复推荐</button></div><small>先写下店员的介绍方式，再通过下方对话补充商品。实际展示按店员和字幕设置执行。</small>';
+     note.innerHTML='<label for="clerk-brief">商品旁讲解提示词</label><textarea id="clerk-brief" rows="4" maxlength="4096"></textarea><div><button type="button" data-clerk-copy>复制提示词</button><button type="button" data-clerk-reset>恢复推荐</button></div><small>先写下店员的介绍方式，再通过下方对话补充商品。实际展示按店员和字幕设置执行。</small>';
      main.querySelector('.dialogue').append(note);
      const editor=note.querySelector('textarea');
      const starter='让数字店员站在商品旁边，不遮挡商品和价格。先说顾客最关心的特点，用简短的字幕介绍，再引导顾客到店了解。';
@@ -252,7 +256,20 @@ const conversationFlow=(()=>{
    };
    onlineConsultation.discover();
    const input=$('#video-chat-input');
-   input.placeholder=s.brief?'继续说说想怎么改…':'说说今天想宣传什么…';
+   input.placeholder=director.active(s)?'描述视频想法，或告诉我想改哪里…':s.brief?'继续说说想怎么改…':'说说今天想宣传什么…';
+   if(onlineConsultation.codex&&director.active(s)){
+     const busy=!!s.guide.director.busy;
+     for(const el of videoChatDock.querySelectorAll('textarea,button'))el.disabled=busy;
+     if(busy)input.placeholder='正在整理建议…';
+   }
+   if(director.live()&&director.active(s)){
+     const busy=!!s.guide.director.busy;
+     input.placeholder=busy?'正在等待模型回复…':'说说想法，或继续调整方案…';
+     for(const el of videoChatDock.querySelectorAll('textarea,button'))el.disabled=busy;
+     const attach=videoChatDock.querySelector('[data-video-chat-action=attach]');
+     attach.title='添加参考图';attach.setAttribute('aria-label',attach.title);
+     videoChatDock.querySelector('.speech-launch')?.remove();
+   }
    const details=videoChatDock.querySelector('[data-video-chat-action=details]');
    details.hidden=true;
    if(s.brief&&!s.quick)showCompleteVideoPlan(s,false);
@@ -263,6 +280,12 @@ const conversationFlow=(()=>{
      const latest=main.querySelector('.dialogue-user:last-of-type')||[...main.querySelectorAll('.dialogue-user')].at(-1);
      if(s.advice&&!s.adviceSeen&&main.querySelector('.adopted-advice'))view.scrollTop=Math.max(0,main.querySelector('.adopted-advice').getBoundingClientRect().top-view.getBoundingClientRect().top-72);
      else if(latest&&(s.quick||s.messages.length>3))view.scrollTop=Math.max(0,latest.getBoundingClientRect().top-view.getBoundingClientRect().top-16);
+     const make=main.querySelector('.creative article [data-do=make]');
+     if(make)requestAnimationFrame(()=>{
+       if(!make.isConnected||homeVideoChat!==s)return;
+       const bottom=Math.min(view.getBoundingClientRect().bottom,videoChatDock.getBoundingClientRect().top);
+       view.scrollTop+=Math.max(0,make.getBoundingClientRect().bottom-bottom+42);
+     });
    }
    localWorkspace.schedule();
  }
@@ -416,7 +439,9 @@ const conversationFlow=(()=>{
    modal.close();draw(false);
  }
  async function receive({session:s,makeNow},files){
-   if(!makeNow&&files.length+s.materials.length>3){toast('每条短片最多添加 3 份素材');return}
+   const existing=makeNow?[]:s.materials;
+   const max=existing.some(id=>media[id].video)||Array.from(files).some(f=>f.type.startsWith('video/'))?3:20;
+   if(files.length+existing.length>max){toast(max===3?'含视频时最多 3 份素材':'最多添加 20 张照片');return}
    const ids=[],errors=[];
    pop('添加素材',note('正在读取本店素材…'),true);
    for(const file of files){
@@ -426,6 +451,14 @@ const conversationFlow=(()=>{
    }
    modal.close();
    if(homeVideoChat!==s)return;
+   if(existing.length+ids.length>3){
+     localWorkspace.schedule();
+     return photoBatch.open([...existing,...ids],s.brief?.subject||s.input,chosen=>{
+       if(homeVideoChat!==s)return;
+       if(makeNow)return makeVideoFromChat(s,chosen);
+       s.materials=chosen;draw(false);
+     });
+   }
    if(makeNow&&ids.length&&!errors.length)return makeVideoFromChat(s,ids);
    s.materials.push(...ids);draw(false);
    if(errors.length)toast(errors[0]);
@@ -457,6 +490,7 @@ const conversationFlow=(()=>{
        d.plan=['wide','detail','scene'].indexOf(value);
        syncSettings(s,{openingShot:value,visual:['先拍全貌','先拍特写','先拍门店或使用场景'][d.plan]});draw(false);break;
      }
+     case 'people':digitalPeople.open(mode=>{d.making=mode;syncSettings(s);draw(false)});break;
      case 'method':d.making=value;syncSettings(s);draw(false);break;
      case 'duration':d.sec=+value;syncSettings(s);draw(false);break;
      case 'make':make(s);break;

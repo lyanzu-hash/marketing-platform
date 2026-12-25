@@ -25,3 +25,5 @@ backups/
 Thumbs.db
 Desktop.ini
 .test-tmp/
+.personal-video/
+lan-data/

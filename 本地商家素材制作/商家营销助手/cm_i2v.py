@@ -34,6 +34,15 @@ def template_url(value):
 def fingerprint(cfg):
     return hashlib.sha256(json.dumps(cfg,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
+def contains_refs(value):
+    if isinstance(value,dict):return any(contains_refs(x) for x in value.values())
+    if isinstance(value,list):return any(contains_refs(x) for x in value)
+    return value in ('${reference_data_urls}','${reference_image_content}')
+
+def multi(cfg):
+    return (cfg.get('multi_reference_verified') is True and cfg.get('mode','json')=='json'
+            and contains_refs(cfg.get('request')))
+
 def problem(cfg):
     if not isinstance(cfg,dict) or cfg.get('enabled') is not True:
         return '图生视频未开通，请检查服务端 cm_i2v 配置'
@@ -54,11 +63,21 @@ def problem(cfg):
     if mode not in ('json','multipart') or (files and mode!='multipart'):
         return '请求方式与文件字段不匹配'
     template=json.dumps([req,files],ensure_ascii=False)
-    if not all(s in template for s in ('${reference_data_url}','${prompt}','${model}')):
+    ark_refs='${reference_image_content}' in template
+    if (ark_refs or '${reference_data_urls}' in template) and not multi(cfg):return '多图参考协议尚未核实'
+    if ark_refs:
+        meta=req.get('metadata')
+        if (cfg['model']!=mb.CMROUTER_MODEL or cfg['url']!=mb.CMROUTER_URL
+                or not isinstance(meta,dict) or meta.get('content')!='${reference_image_content}'
+                or any(k in req for k in ('input_reference','image','images'))
+                or '${reference_data_url' in template):
+            return 'Seedance 参考素材应仅通过 metadata.content 传入'
+    ref='${reference_image_content}' if ark_refs else '${reference_data_urls}' if multi(cfg) else '${reference_data_url}'
+    if not all(s in template for s in (ref,'${prompt}','${model}')):
         return '请求必须明确包含参考图、提示词和模型字段'
     if '${api_key}' in template:
         return '凭据只允许通过服务端 Authorization 发送'
-    if any(x not in ('model','prompt','reference_data_url','duration','ratio','resolution') for x in re.findall(r'\$\{([^}]+)\}',template)):
+    if any(x not in ('model','prompt','reference_data_url','reference_data_urls','reference_image_content','duration','ratio','resolution') for x in re.findall(r'\$\{([^}]+)\}',template)):
         return '存在未知的请求模板变量'
     poll=cfg.get('poll')
     if not isinstance(poll,dict) or not template_url(poll.get('url')):
@@ -92,6 +111,9 @@ def spec(cfg):
     issue=problem(cfg)
     data={'available':not issue,'reason':issue or '接口已配置，真实权限及质量仍须联调'}
     if not issue:
+        data['max_references']=3 if multi(cfg) else 1
+        rate=cfg.get('price_per_second')
+        if type(rate) in (float,int) and 0<=rate<100000:data['price_per_second']=rate
         data.update(model=cfg['model'],duration=cfg['duration'],ratio=cfg['ratio'],resolution=cfg['resolution'])
     return data
 
@@ -120,6 +142,12 @@ def make(cfg,params,before_submit,ticket,progress,resume_id=None,on_status=None)
     if not resume_id:
         values={'model':cfg['model'],'prompt':params['prompt'],'reference_data_url':params['reference_data_url'],
                 'duration':cfg['duration'],'ratio':cfg['ratio'],'resolution':cfg['resolution']}
+        values['reference_data_urls']=params.get('references') or [params['reference_data_url']]
+        if len(values['reference_data_urls'])>1 and not multi(cfg):raise mb.ModelError('未核实多图协议，不提交任务')
+        # Seedance distinguishes references from first/last frames by role.
+        values['reference_image_content']=[
+            {'type':'image_url','role':'reference_image','image_url':{'url':url}}
+            for url in values['reference_data_urls']]
         fields=mb.resolve(cfg['request'],values)
         if cfg.get('mode','json')=='multipart':
             body,ctype=mb.multipart(fields,cfg.get('files',{}),values)

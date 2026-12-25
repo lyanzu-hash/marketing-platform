@@ -4,7 +4,8 @@
 .gh .gh-grow{flex:1;min-width:0}
 .gh strong{font-size:18px;color:#142f51}
 .gh button,.gh a,.gh select{display:inline-flex;align-items:center;background:white;color:#1158c6;border:1px solid #cfe2ff;text-decoration:none;border-radius:10px;max-width:100%;padding:8px 12px;font:inherit;cursor:pointer;min-height:40px}
-.gh button:hover,.gh a:hover,.gh button[aria-pressed=true],.gh [data-preview]{color:white;background:#1265eb}
+.gh button:hover:not([data-group]),.gh a:hover,.gh button[aria-pressed=true],.gh [data-preview]{color:white;background:#1265eb}
+.gh button[data-group][aria-pressed=false]:hover{background:#edf5ff;border-color:#88b6ff;color:#1257af}
 .gh button:disabled{opacity:.5;cursor:default}
 .gh article{background:white;padding:18px;border:1px solid #dbe9fb;border-radius:16px;margin:12px 0;gap:18px}
 .gh article img{width:104px;height:82px;object-fit:cover;border-radius:10px}

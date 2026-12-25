@@ -18,6 +18,7 @@ const p0Workflow=(()=>{
      goal:options.goal||(d.goal==='visit'?'visit':'intro'),
      format:s.brief?.ratios?.[0]||(portrait?'9:16':'16:9'),approved:options.approved||[],
      industry:sector,store:'',verified:false,query:'',filter:'all',sort:'new'};
+   director.init(s,options);
    save(s);
    return s.guide;
  }
@@ -127,6 +128,7 @@ const p0Workflow=(()=>{
    }
  }
  function mount(s){
+   if(director.active(s))return director.mount(s);
    const q=init(s),root=main.querySelector('[data-quick-guide]');
    const real=activeStoreId>=types.length;
    const button=(action,label,css='')=>'<button type="button" class="'+css+'" data-q="'+action+'">'+label+'</button>';

@@ -97,16 +97,16 @@ function methodHint(d,active){
  return '选模板跟拍，或用已有视频剪辑。';
 }
 function methods(d){
- const active=editorMethod(d);
- const entries=[['智能成片','spark','shoot'],['图生视频','photo','photo'],['数字主播','play','speaker'],['数字店员','shop','avatar']];
+ const method=editorMethod(d),active=['speaker','avatar'].includes(method)?'people':method;
+ const entries=[['智能成片','spark','shoot'],['图生视频','photo','photo'],['数字人','play','people']];
  const buttons=entries.map(([label,icon,k])=>{
-   const action=k==='shoot'?'smartVideo':k==='speaker'?'chooseSpeaker':'method:'+k;
+   const action=k==='shoot'?'smartVideo':k==='people'?'peoplePicker':'method:'+k;
    const attr='aria-pressed="'+(k===active)+'"'+(k===active?' data-video-plan-field="method"':'')+
-     (k==='shoot'?' aria-haspopup="dialog" aria-description="选择模板跟拍或处理已有视频"':'');
+     (k==='people'?' aria-haspopup="dialog"':k==='shoot'?' aria-haspopup="dialog" aria-description="选择模板跟拍或处理已有视频"':'');
    return B(action,label,icon,k===active?'on':'',attr)
  }).join('');
  return '<section class="creation-methods"><div class="method-heading"><h2 id="methodTitle">创作方式</h2>'+
-   '<small id="methodHint" class="method-help">'+methodHint(d,active)+'</small></div>'+
+   '<small id="methodHint" class="method-help">'+methodHint(d,method)+'</small></div>'+
    '<div class="methodset" role="group" aria-labelledby="methodTitle" aria-describedby="methodHint">'+buttons+'</div>'+
    patternEntry(d)+'</section>'
 }

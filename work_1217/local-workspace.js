@@ -39,7 +39,7 @@ const localWorkspace = (() => {
   }
 
   function setStatus(next) {
-    if (next === status) return;
+    if(trialIdentity&&next==='saved'&&historyMap.size)labels.saved=uploads.size?'本机已存 · 正在保存对话':Array.from(historyMap.values()).some(row=>row.sent===false)?'对话仅保存到本机':'对话已保存 · 工程在本机';
     status = next;
     const elements = document.querySelectorAll('[data-workspace-status]');
     const atHome = homeFind('[data-workspace-status]');
@@ -116,6 +116,122 @@ const localWorkspace = (() => {
     });
   }
 
+  const historyMap=new Map(),uploads=new Map(),synced=new Map();
+  const historyId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),v=>v.toString(16)).join('');
+  const titleFor=s=>String(s.messages.find(m=>m.role==='user')?.text||s.input||s.brief?.subject||'视频方案').slice(0,68);
+  function remember(s){
+    if(!s||!s.engine||s.bound||(!s.input&&!s.materials?.length&&s.messages.length<2&&!s.brief))return;
+    s.archiveId ||= historyId();
+    const item=s.archiveId,chat=structuredClone(saveConversation(s)),signature=JSON.stringify(chat);
+    if(historyMap.get(item)?.signature===signature)return;
+    const entry={item,chat,branch:activeStoreId,title:shop+' · '+titleFor(s),updated:Date.now(),sent:!trialIdentity,signature};
+    historyMap.set(item,entry);
+    if(trialIdentity)uploadEntry(entry);
+  }
+  function uploadEntry(entry){
+    const {item,chat,title}=entry;
+    if(uploads.has(item))return;
+    const sending=(async()=>{
+      const ids=chat.materials||[],key=JSON.stringify(ids);
+      const body={item,title,chat};
+      if(synced.get(item)!==key){
+        body.refs=ids.map(id=>{
+          const m=media[id];if(!m?.el||m.video)return null;
+          const c=document.createElement('canvas'),k=Math.min(1,1440/Math.max(m.el.naturalWidth,m.el.naturalHeight));
+          c.width=Math.max(1,m.el.naturalWidth*k);c.height=Math.max(1,m.el.naturalHeight*k);
+          c.getContext('2d').drawImage(m.el,0,0,c.width,c.height);
+          return c.toDataURL('image/jpeg',.9);
+        });
+      }
+      await cloudRequest('save-chat',body);
+      synced.set(item,key);entry.sent=true;
+      if(db&&historyMap.get(item)===entry)schedule();
+    })();
+    uploads.set(item,sending);
+    sending.catch(()=>{entry.sent=false;}).finally(()=>{
+      uploads.delete(item);
+      const latest=historyMap.get(item);
+      if(latest&&latest!==entry)uploadEntry(latest);
+      if(status==='saved')setStatus(status);
+    });
+  }
+  async function openHistory(kind,use){
+    const photos=kind==='photo',branch=activeStoreId;
+    const dlg=document.createElement('dialog');
+    dlg.style.cssText='border:0;border-radius:18px;padding:18px;color:#15365d;width:min(94vw,620px);box-sizing:border-box;max-height:82dvh';
+    dlg.innerHTML='<button style="float:right;padding:5px 12px;border-radius:10px;color:#1757b9;background:#eef5ff;border:0">关闭</button><strong style="font-size:18px"></strong><p style="font-size:13px" role="status">正在读取…</p><div style="display:grid;gap:10px"></div>';
+    dlg.querySelector('strong').textContent=photos?'精修记录':'历史对话';
+    const list=dlg.querySelector('div'),note=dlg.querySelector('p'),urls=[];
+    document.body.append(dlg);dlg.querySelector('button').onclick=()=>dlg.close();
+    dlg.onclose=()=>{urls.forEach(u=>URL.revokeObjectURL(u));dlg.remove()};dlg.showModal();
+    const rows=new Map();
+    let offline=false;
+    if(trialIdentity)try{
+      const data=await cloudRequest('history',{kind});
+      for(const row of data.rows)rows.set(row.item,row);
+    }catch{offline=true}
+    if(!dlg.open)return;
+    if(!photos){
+      for(const row of historyMap.values())if(row.branch===branch&&(!rows.has(row.item)||row.updated>=rows.get(row.item).updated||row.sent===false))rows.set(row.item,row);
+    }else media.forEach((m,id)=>{
+      if(m.branch===branch&&!m.video&&/精修/.test(m.guideLabel||'')&&(!trialIdentity||offline||!m.remoteEdit))
+        rows.set('local'+id,{id,title:m.guideLabel,updated:0});
+    });
+    note.textContent=offline?'账号记录暂时无法读取，以下为本机记录。':!rows.size?'暂无记录':photos?'选择精修图添加到当前视频，无需再次生成。':'选择一条继续制作。跨设备恢复照片会使用压缩副本，视频素材需重新添加。';
+    const observer=new IntersectionObserver(entries=>entries.forEach(async e=>{
+      if(!e.isIntersecting)return;
+      const img=e.target;observer.unobserve(img);
+      try{
+        const res=await fetch('/api/trial/history',{method:'POST',headers:{'X-Trial-User':trialIdentity,'Content-Type':'application/json'},body:JSON.stringify({kind,item:img.dataset.item})});
+        if(!res.ok)throw Error();
+        const blob=await res.blob();if(!dlg.open)return;
+        img.src=URL.createObjectURL(blob);urls.push(img.src);img.savedBlob=blob;
+      }catch{img.alt='读取失败'}
+    }),{root:dlg});
+    dlg.addEventListener('close',()=>observer.disconnect());
+    for(const row of [...rows.values()].sort((a,b)=>b.updated-a.updated)){
+      const btn=document.createElement('button');
+      btn.type='button';btn.style.cssText='display:flex;align-items:center;gap:12px;background:#f2f7ff;color:#143861;text-align:left;border:1px solid #deebff;border-radius:12px;padding:12px;font:14px/1.5 system-ui;overflow-wrap:anywhere;cursor:pointer';
+      let img;
+      if(photos){
+        img=new Image();img.alt='精修图';img.style.cssText='width:84px;height:84px;object-fit:contain;border-radius:8px';btn.append(img);
+        if(row.id!=null)img.src=media[row.id].src;else{img.dataset.item=row.item;observer.observe(img)}
+      }
+      const text=document.createElement('span');text.textContent=row.title;
+      const date=document.createElement('small');date.style.cssText='display:block;color:#426aa3;margin-top:4px';date.textContent=(row.updated?new Date(row.updated).toLocaleString():'本机')+' · '+(photos?'用于视频':'继续对话');
+      text.append(date);btn.append(text);list.append(btn);
+      btn.onclick=async()=>{
+        if(activeStoreId!==branch)return;
+        list.inert=true;
+        try{
+          if(photos){
+            if(row.id==null&&!img.savedBlob)throw Error('请等待图片加载后再点击。');
+            const id=row.id??await readShopAsset(new File([img.savedBlob],'精修记录.jpg',{type:img.savedBlob.type}),'精修记录');
+            if(row.id==null)media[id].remoteEdit=true;
+            if(dlg.open&&branch===activeStoreId)use(id);
+          }else{
+            let chat=row.chat;
+            if(!chat){
+              const data=await cloudRequest('history',{kind,item:row.item});
+              chat=data.chat;chat.materials=[];
+              for(const ref of data.refs){
+                if(typeof ref!=='string'||!ref.startsWith('data:image/jpeg;base64,'))continue;
+                const file=unpack({$merchantBlob:true,data:ref,type:'image/jpeg',name:'参考图.jpg'});
+                chat.materials.push(await readShopAsset(file,'历史对话参考图'));
+              }
+              chat.archiveId=row.item;
+            }
+            if(!dlg.open||branch!==activeStoreId)return;
+            const key='proposal:'+branch;
+            restoreConversations({chats:[[key,structuredClone(chat)]]},new Map());
+            conversationFlow.resume();
+          }
+          dlg.close();schedule();flush();
+        }catch(e){note.textContent=e.message||'读取失败，请重试。'}
+        finally{list.inert=false}
+      };
+    }
+  }
   function saveConversation(session) {
     if (!session) return null;
     const {engine,source,...rest} = session;
@@ -129,6 +245,17 @@ const localWorkspace = (() => {
     }
     function revive({sourceId,conversation,...rest}) {
       const engine = createVideoConsultation(conversation.context, conversation);
+      // A restored page cannot receive the old fetch. Only the user may resend it.
+      const directorState=rest.guide?.director;
+      if(directorState?.busy){
+        directorState.busy=false;
+        const last=rest.messages?.at(-1);
+        if(last?.role==='user'){
+          last.failed=true;
+          directorState.retry=last.text;
+          rest.messages.push({role:'assistant',failed:true,text:'上次对话中断了，可以重试或继续修改需求。'});
+        }
+      }
       return {...rest,source:byId.get(sourceId),engine};
     }
     for (const [key,session] of state.chats || []) videoConsultations.set(key,revive(session));
@@ -169,6 +296,11 @@ const localWorkspace = (() => {
       openStoreState(selectedStore, branches.get(selectedStore));
       if (typeof templateFollow !== 'undefined') templateFollow.restore(state.followDrafts);
       if (typeof videoRemix !== 'undefined') videoRemix.restore(state.savedRhythms);
+      for(const row of state.archives||[]){
+        row.signature=JSON.stringify(row.chat);
+        historyMap.set(row.item,row);
+        if(trialIdentity&&row.sent===false)uploadEntry(row);
+      }
       restoreConversations(state, branches);
       ({page,step,shot,mtTab,nextId,workId} = state);
       savedMedia = pictures.length;
@@ -187,6 +319,7 @@ const localWorkspace = (() => {
   }
 
   function snapshot() {
+    remember(homeVideoChat||videoConsultations.get('proposal:'+activeStoreId));
     const branches = new Map(shelf);
     branches.set(activeStoreId,currentStoreState());
     const chats = [];
@@ -197,7 +330,7 @@ const localWorkspace = (() => {
     }
     return structuredClone({
       activeStoreId,sector,page,step,shot,mtTab,nextId,workId,branches:[...branches],stores:[...stores],
-      chats,homeChat:saveConversation(homeVideoChat),
+      archives:[...historyMap.values()].map(({signature,...row})=>row),chats,homeChat:saveConversation(homeVideoChat),
       followDrafts:typeof templateFollow === 'undefined' ? [] : templateFollow.snapshot(),
       savedRhythms:typeof videoRemix === 'undefined' ? [] : videoRemix.snapshot(),
       mediaCount:media.length,trackCount:tracks.length
@@ -222,9 +355,9 @@ const localWorkspace = (() => {
         const trackStore = tx.objectStore('tracks');
         try {
           for (let i=savedMedia; i<data.mediaCount; i++) {
-            const {branch,original,file,video,poster,guideLabel} = media[i];
+            const {branch,original,file,video,poster,guideLabel,remoteEdit} = media[i];
             if (original < 0 && !(file instanceof Blob)) throw new Error('Missing workspace attachment');
-            mediaStore.put({branch,original,file,video,guideLabel,poster:video ? poster : undefined},i);
+            mediaStore.put({branch,original,file,video,guideLabel,remoteEdit,poster:video ? poster : undefined},i);
           }
           for (let i=savedTracks; i<data.trackCount; i++) {
             const {file,duration,reel} = tracks[i];
@@ -297,6 +430,7 @@ const localWorkspace = (() => {
     };
     go('account');
   });
+  window.addEventListener('online',()=>{if(trialIdentity)for(const row of historyMap.values())if(!row.sent)uploadEntry(row)});
   // Merchant explicitly chooses when to upload or replace a local workspace.
   // Cloud state has a separate independent version, never a blind overwrite.
   let cloudBusy=false;
@@ -306,6 +440,7 @@ const localWorkspace = (() => {
     const options={headers:h,cache:'no-store',signal:AbortSignal.timeout(120000)};
     if(body!==undefined){h['Content-Type']='application/json';options.method='POST';options.body=JSON.stringify(body);
       if(new Blob([options.body]).size>cloudLimit)throw Error('备份超过80 MiB，请导出工程或减少素材。');}
+    if(action==='save-chat'&&new Blob([options.body]).size<55000)options.keepalive=true;
     const response=await fetch('/api/trial/'+action,options);
     const data=await response.json().catch(()=>null);
     if(!response.ok||!data)throw Error(data?.error||'云端同步失败，请检查网络。');
@@ -410,5 +545,5 @@ const localWorkspace = (() => {
     if (document.hidden) flush();
     else verifyAccount();
   });
-  return {restore,schedule,flush,markup,trialLink,verifyAccount};
+  return {openHistory,remember,restore,schedule,flush,markup,trialLink,verifyAccount};
 })();

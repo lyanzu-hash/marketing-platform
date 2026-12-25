@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -80,7 +81,30 @@ class VideoIntegration(unittest.TestCase):
             self.assertEqual(cm_i2v.make(*args,resume_id='video_123'),video)
             self.assertEqual(events,['submit','video_123',1,1])
 
+    def test_multi_reference_one_order(self):
+        cfg=json.loads((runtime.ROOT/'config.example.json').read_text(encoding='utf8'))['cm_i2v']
+        cfg['enabled']=True
+        calls=[]
+        def gateway(url,method='GET',data=None,*args,**kwargs):
+            if method=='POST':
+                calls.append(json.loads(data))
+                return b'{"id":"one"}','application/json'
+            if url.endswith('/content'):return b'0000ftypisom','video/mp4'
+            return b'{"status":"completed"}','application/json'
+        with patch.dict(os.environ,{cm_i2v.KEY_ENV:'offline-only'}),patch.object(mb,'http',side_effect=gateway):
+            self.assertEqual(cm_i2v.spec(cfg)['max_references'],1)
+            cfg.update(multi_reference_verified=True)
+            cfg['request']['input_reference']='${reference_data_urls}'
+            self.assertEqual(cm_i2v.spec(cfg)['max_references'],3)
+            cm_i2v.make(cfg,dict(prompt='过程',reference_data_url='a',references=['a','b']),lambda:None,lambda _:None,lambda _:None)
+            self.assertEqual([x['input_reference'] for x in calls],[['a','b']])
+
     def test_worker(self):
+        # server.py binds a single test data directory on import.
+        if __name__!='__main__':
+            subprocess.run([sys.executable,'-B',str(Path(__file__).resolve()),'VideoIntegration.test_worker'],
+                           check=True,timeout=110)
+            return
         runtime.activate()
         with tempfile.TemporaryDirectory(prefix='merchant-i2v-offline-') as directory:
             root=Path(directory)

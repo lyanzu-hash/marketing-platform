@@ -113,7 +113,12 @@
     reveal(false);
   }
 
-  display(false);
+  const sharedCode=/^#invite=([A-Fa-f0-9]{32})$/.exec(location.hash);
+  display(Boolean(sharedCode&&!setup));
+  if(sharedCode&&!setup){
+    invite.value=sharedCode[1];
+    history.replaceState(null,'',location.pathname);
+  }
   eye.onclick = () => reveal(password.type === 'password');
   change.onclick = () => { display(mode === 'login'); username.focus(); };
   form.oninput = () => { error.textContent = ''; };

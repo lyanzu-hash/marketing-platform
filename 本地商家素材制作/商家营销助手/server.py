@@ -34,7 +34,7 @@ DB=DATA_ROOT/'workspace.sqlite3'
 def compact_request(req):
     # A completed job only needs its metadata to list, export, edit or reuse it.
     # Never retain every historical base64 photo and video in process memory.
-    return {k:req[k] for k in ('platform','request_id','formats','count','facts','duration','ratio','voice','prompt','client_store','input_hash','resolution','shot_title','camera_note')
+    return {k:req[k] for k in ('platform','request_id','formats','count','facts','duration','ratio','voice','prompt','client_store','input_hash','resolution','shot_title','camera_note','sound')
             if k in req}
 
 
@@ -542,13 +542,15 @@ def cm_can_resume(job):
                 and job['status'] in ('cancelled','failed'))
 
 
-def create_cm_clip(payload,owner=None,reserve=None):
+def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sound=False,client_store='',subject=''):
     """One paid action, one local id. Never infer authorization from a demo request."""
     if set(payload)!={'prompt','request_id','confirm_cost'} or payload.get('confirm_cost') is not True:
         raise ModelError('仅支持文字试片。请先预览并确认提交一次计费任务。')
     token=payload.get('request_id')
     if not isinstance(token,str) or not re.fullmatch('[A-Za-z0-9_-]{5,96}',token):
         raise ModelError('试片请求编号无效')
+    if type(duration)!=int or not 4<=duration<=15 or ratio not in ('16:9','9:16'):
+        raise ModelError('文字试片支持 4–15 秒横屏或竖屏')
     prompt=user_text(payload['prompt'],'画面描述',800)
     if not cm_provider():
         raise ModelError('未选择丛茂智算视频服务')
@@ -556,14 +558,15 @@ def create_cm_clip(payload,owner=None,reserve=None):
         prior=next((j for j in JOBS.values() if j.get('kind')=='cm_clip' and j.get('owner')==owner
                     and j['request'].get('request_id')==token),None)
         if prior:
-            if prompt!=prior['request'].get('prompt'):
+            if prompt!=prior['request'].get('prompt') or duration!=prior['request'].get('duration') or ratio!=prior['request'].get('ratio'):
                 raise ModelError('同一编号已提交其他内容，请先核对历史任务')
             return prior
         if not BRIDGE.ready('video'):
             raise ModelError('视频接口未配置，可以先预览参数。未向平台提交。')
         if not has_media_tools():raise ModelError('缺少本地视频检查组件，未提交任务')
         job={'id':uuid.uuid4().hex,'kind':'cm_clip','owner':owner,'local':False,
-             'request':{'prompt':prompt,'request_id':token,'duration':4,'ratio':'16:9'},
+             'request':{'prompt':prompt,'request_id':token,'duration':duration,'ratio':ratio,'sound':sound,
+                        'client_store':client_store,'facts':{'subject':subject or '文字视频'}},
              'status':'queued','stage':'等待提交试片','progress':0,'error':'','output':{},
              'created':time.time()}
         with reserve(False) if reserve else nullcontext():
@@ -587,8 +590,8 @@ def run_cm_clip(job):
             raise ModelError('当前没有可用的丛茂智算连接')
         previous=job.get('cm_ticket')
         setstate(job,'running','继续查询试片' if previous else '提交文字试片',10,'')
-        raw=BRIDGE.call('video',dict(prompt=job['request']['prompt'],duration=4,width=16,height=9,
-                                     on_ticket=ticket,on_progress=progress,resume_task_id=previous))
+        raw=BRIDGE.call('video',dict(prompt=job['request']['prompt'],duration=job['request']['duration'],ratio=job['request']['ratio'],
+                                     on_ticket=ticket,on_progress=progress,resume_task_id=previous,scene_sound=job['request'].get('sound',False)))
         setstate(job,stage='校验下载的视频',progress=95)
         path=file(job,'video.mp4')
         path.parent.mkdir(parents=True,exist_ok=True)
@@ -621,7 +624,7 @@ def run_cm_clip(job):
 def i2v_spec():
     return cm_i2v.spec(SETTINGS.get('cm_i2v'))
 
-def create_cm_i2v(payload,owner=None,reserve=None):
+def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False):
     if not isinstance(payload,dict) or set(payload)-{'shot_title','duration','ratio'}!={'prompt','subject','image','request_id','client_store','confirm_cost'} or payload.get('confirm_cost') is not True:
         raise ModelError('请提供商品参考图及拍摄要求，并确认本次可能计费')
     cfg=SETTINGS.get('cm_i2v') or {}
@@ -640,7 +643,10 @@ def create_cm_i2v(payload,owner=None,reserve=None):
     title=user_text(payload.get('shot_title','商品展示'),'镜头名称',24)
     branch=user_text(payload['client_store'],'门店编号',50)
     image=payload['image']
-    if not isinstance(image,str) or len(image)>21*1024*1024:raise ModelError('请选择15MiB以内的本店参考图')
+    images=image if isinstance(image,list) else [image]
+    if not 1<=len(images)<=3 or any(not isinstance(x,str) or len(x)>21*1024*1024 for x in images):
+        raise ModelError('请提供 1–3 张不超过 15 MiB 的图片')
+    image=json.dumps(images) if len(images)>1 else images[0]
     digest=hashlib.sha256((subject+'\0'+prompt+'\0'+branch+'\0'+image).encode()).hexdigest()
     with LOCK:
         prior=next((j for j in JOBS.values() if j.get('kind')=='cm_i2v' and j.get('owner')==owner and j['request'].get('request_id')==token),None)
@@ -653,16 +659,20 @@ def create_cm_i2v(payload,owner=None,reserve=None):
         issue=cm_i2v.problem(cfg)
         if issue:raise ModelError(issue)
         if not has_media_tools():raise ModelError('缺少本地视频校验组件，未提交任务')
-        im=image_data(image)
-        if im is None or min(im.size)<240:raise ModelError('参考图太小，建议短边至少480像素')
-        # Strip EXIF/private metadata and bound image size before transmission.
-        im.thumbnail((2048,2048));rgb=Image.new('RGB',im.size,'white');rgb.paste(im,mask=im.getchannel('A'))
-        buf=io.BytesIO();rgb.save(buf,'JPEG',quality=92)
-        normalized='data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
+        if len(images)>1 and not cm_i2v.multi(cfg):raise ModelError('服务未开通多图参考，未提交')
+        def normalize(image):
+            im=image_data(image)
+            if im is None or min(im.size)<240:raise ModelError('参考图太小，建议短边至少480像素')
+            # Strip EXIF/private metadata and bound image size before transmission.
+            im.thumbnail((2048,2048));rgb=Image.new('RGB',im.size,'white');rgb.paste(im,mask=im.getchannel('A'))
+            buf=io.BytesIO();rgb.save(buf,'JPEG',quality=92)
+            return 'data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
+        refs=[normalize(x) for x in images]
+        normalized=refs[0]
         camera='参考图主体：'+subject+'。画面要求：'+prompt+'\n保持原图主体和标识一致。字幕和价格由后期添加，不在画面上生成文字。'
         j={'id':uuid.uuid4().hex,'kind':'cm_i2v','owner':owner,'local':False,'protocol_hash':cm_i2v.fingerprint(cfg),
-           'request':{'request_id':token,'facts':{'subject':subject},'prompt':camera,'source_image':normalized,'input_hash':digest,
-                      'client_store':branch,'shot_title':title,'camera_note':prompt,'duration':duration,'ratio':ratio,'resolution':cfg['resolution']},
+           'request':{'request_id':token,'facts':{'subject':subject},'prompt':camera,'source_image':normalized,'source_images':refs,'input_hash':digest,
+                      'client_store':branch,'shot_title':title,'camera_note':prompt,'sound':sound,'duration':duration,'ratio':ratio,'resolution':cfg['resolution']},
            'status':'queued','stage':'等待提交图生视频','progress':0,'error':'','output':{},'created':time.time()}
         with reserve(False) if reserve else nullcontext():checkpoint(j)
         JOBS[j['id']]=j
@@ -708,13 +718,16 @@ def run_cm_i2v(job):
         if cm_i2v.fingerprint(cfg)!=job.get('protocol_hash'):
             raise ModelError('图生视频接口配置已变更，恢复原配置后再续查')
         cfg={**cfg,'duration':r['duration'],'ratio':r['ratio']}
+        if r.get('sound'):
+            cfg=deepcopy(cfg)
+            cfg['request'].setdefault('metadata',{})['generate_audio']=True
         setstate(job,'running','继续查询原任务' if job.get('cm_ticket') else '校验参考图',10,'')
         ref_path=file(job,'reference.png')
         if not ref_path.exists():
             ref=Image.open(io.BytesIO(data_parts(r['source_image'])[1]))
             ref_bytes=io.BytesIO();ref.convert('RGB').save(ref_bytes,format='PNG')
             write(job,'reference.png',ref_bytes.getvalue())
-        raw=cm_i2v.make(cfg,{'prompt':r['prompt'],'reference_data_url':r.get('source_image','')},
+        raw=cm_i2v.make(cfg,{'prompt':r['prompt'],'references':r.get('source_images'),'reference_data_url':r.get('source_image','')},
                        before,ticket,progress,job.get('cm_ticket'),upstream_status)
         setstate(job,stage='下载并检查成片',progress=95)
         path=file(job,'video.mp4');path.parent.mkdir(parents=True,exist_ok=True)
@@ -781,6 +794,33 @@ def snapshot(j):
             data.update(kind=j['kind'],request_id=j['request']['request_id'],can_resume=cm_can_resume(j))
             if j['kind']=='cm_i2v':data.update(shot_title=j['request'].get('shot_title'),camera_note=j['request'].get('camera_note'),client_store=j['request'].get('client_store'),subject=j['request'].get('facts',{}).get('subject'),created=j['created'])
         return data
+
+
+def video_history(jobs,store,group,number):
+    """Caller holds LOCK and supplies newest-first records scoped to this owner."""
+    number=int(number) if re.fullmatch('[1-9][0-9]{0,6}',number) else 1
+    rows=[]
+    counts=dict(all=0,active=0,completed=0,issue=0)
+    for j in jobs:
+        if j.get('kind') not in ('cm_i2v','cm_clip'):continue
+        if store and str(j['request'].get('client_store',''))!=store:continue
+        state=j['status']
+        category='active' if state in ('queued','running','cancelling') else 'completed' if state=='completed' else 'issue'
+        counts['all']+=1
+        counts[category]+=1
+        if group in ('all',category):rows.append(j)
+    pages=max(1,(len(rows)+11)//12)
+    number=min(number,pages)
+    results=[]
+    for j in rows[(number-1)*12:number*12]:
+        record=snapshot(j)
+        record.update(created=j['created'],duration=j['request'].get('duration'),ratio=j['request'].get('ratio'))
+        if j['kind']=='cm_clip':
+            record.update(client_store=j['request'].get('client_store',''),subject=j['request'].get('facts',{}).get('subject','文字视频'))
+        results.append(record)
+    return dict(jobs=results,counts=counts,page=number,pages=pages)
+
+
 def ai_intent(req):
     text=str(req.get('text',''))[:2000];img=req.get('source_image','')
     if img:image_data(img)
@@ -947,28 +987,7 @@ class Handler(BaseHTTPRequestHandler):
                 jobs=sorted((j for j in JOBS.values() if j.get('owner')==self.owner),key=lambda x:x['created'],reverse=True)
                 query=parse_qs(urlsplit(self.path).query)
                 if query.get('view')==['videos']:
-                    store=query.get('store',[''])[0]
-                    group=query.get('group',['all'])[0]
-                    number=query.get('page',['1'])[0]
-                    number=int(number) if re.fullmatch('[1-9][0-9]{0,6}',number) else 1
-                    rows=[]
-                    counts=dict(all=0,active=0,completed=0,issue=0)
-                    for j in jobs:
-                        if j.get('kind') not in ('cm_i2v','cm_clip'):continue
-                        if store and str(j['request'].get('client_store',''))!=store:continue
-                        state=j['status']
-                        category='active' if state in ('queued','running','cancelling') else 'completed' if state=='completed' else 'issue'
-                        counts['all']+=1
-                        counts[category]+=1
-                        if group in ('all',category):rows.append(j)
-                    pages=max(1,(len(rows)+11)//12)
-                    number=min(number,pages)
-                    results=[]
-                    for j in rows[(number-1)*12:number*12]:
-                        record=snapshot(j)
-                        record.update(created=j['created'],duration=j['request'].get('duration'),ratio=j['request'].get('ratio'))
-                        results.append(record)
-                    return self.json(dict(jobs=results,counts=counts,page=number,pages=pages))
+                    return self.json(video_history(jobs,query.get('store',[''])[0],query.get('group',['all'])[0],query.get('page',['1'])[0]))
                 return self.json({'jobs':[snapshot(j) for j in jobs[:100]]})
         if path=='/api/bundle':
             try:

@@ -1,0 +1,62 @@
+.layout .ig-home{padding:18px 22px 20px;display:flex;flex-direction:column;gap:0;align-self:stretch}
+.layout .ig-home header{margin:0 0 6px;min-height:27px;font-size:14px;color:#155ecc}
+.layout .ig-home .ig-all{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:5px 8px;background:#edf5ff;color:#155fce;border-radius:8px}
+.ig-home header svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
+.layout .ig-home .ig-scenes{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:hidden;border-radius:14px;height:clamp(126px,15vw,164px);background:#fff}
+.ig-scenes span{display:block;background-image:var(--story);background-size:304% 508%;height:100%;min-width:0}
+.layout .ig-home h2{font-size:20px;font-weight:720;color:#142e4f;margin:13px 0 0;line-height:1.45}
+.layout .ig-home p{font-size:14px;line-height:1.55;color:#49637e;margin:9px 0 8px}
+.ig-tags{display:flex;gap:7px;margin:3px 0 11px}
+.ig-tags span{background:#f1f6fe;border-radius:6px;padding:4px 6px;font-size:11px;font-weight:650;display:inline-flex;gap:4px;align-items:center}
+.ig-tags i{background:#ffe697;color:#825326;font-style:normal;font-size:10px;line-height:15px;width:15px;border-radius:4px;text-align:center}
+.ig-tags span+span i{background:#d7eaff;color:#1760ce}
+.ig-actions{display:flex;gap:12px;margin-top:auto}
+.layout .ig-actions button{height:44px;flex:1;display:flex;align-items:center;justify-content:center;border-radius:11px;font-size:14px;font-weight:650;color:#125ac4;background:#e6effe;cursor:pointer}
+.layout .ig-actions .ig-apply{background:#1766df;color:white;box-shadow:0 4px 10px #1263e41f}
+.ig-home button:hover,.home-tools .home-shortcut:hover{filter:brightness(.96)}
+.layout .phone .home-tools{display:flex!important;flex-direction:column;justify-content:flex-start;align-self:stretch;border-radius:19px;background:white;padding:17px 15px 14px!important;box-sizing:border-box;border:1px solid #e1eaf6;box-shadow:0 7px 25px #2e5a990c}
+.layout .phone .home-tools .quickblock{margin:0!important;padding:0!important;display:flex;flex:1;flex-direction:column;background:none;box-shadow:none}
+.layout .phone .home-tools .quickblock .v3-label{font-size:18px!important;padding:0 7px!important;margin:0 0 3px!important;color:#122b4a;font-weight:720}
+.layout .phone .home-tools .quickblock .quick-four.dh-grid{display:flex!important;flex:1;flex-direction:column!important;align-items:stretch;gap:0!important;margin:0 6px!important}
+.layout .phone .home-tools .quickblock .quick-four .home-shortcut,.layout .phone .home-tools .v3-hometemplate{box-sizing:border-box!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;justify-content:flex-start!important;text-align:left!important;min-height:66px;max-width:none!important;width:100%;height:100%;gap:16px!important;border:0;padding:0 3px!important;border-bottom:1px solid #e5edf8;background:white;box-shadow:none;border-radius:0!important}
+.layout .phone .home-tools .quickblock .quick-four .home-shortcut:hover{background:#f6faff}
+.layout .phone .home-tools .ig-tool-label{display:flex!important;flex:1 1 auto;flex-direction:column;text-align:left;gap:2px;min-width:0;line-height:1.35}
+.layout .phone .home-tools .ig-tool-label strong{color:#0f2342;font-size:17px!important;font-weight:700}
+.layout .phone .home-tools .ig-tool-label small{display:block;color:#455c7c;font-size:13px!important;font-weight:400!important;margin:0!important}
+.layout .phone .home-tools .ig-icon{display:block;flex:0 0 56px;width:56px;height:56px;background-image:var(--tool-art);background-size:500% 100%;background-repeat:no-repeat}
+.layout .phone .home-tools button>svg{margin:0 0 0 auto;width:17px;height:17px;flex:0 0 17px;stroke:#55739a;stroke-width:1.6;fill:none}
+.layout .phone .home-tools .v3-hometemplate{flex:0 0 58px;height:58px;min-height:58px;padding:0 10px!important;border-radius:12px!important;background:#edf4ff!important;margin:12px 0 0!important;border:none!important}
+.layout .phone .home-tools .v3-hometemplate .ig-icon{width:54px;flex-basis:54px;height:54px}
+.layout .phone .home-tools .v3-hometemplate .ig-tool-label strong{font-size:16px!important}
+@media(max-width:1090px){.layout .phone .home-tools .quickblock .quick-four .home-shortcut,.layout .phone .home-tools .v3-hometemplate{gap:9px!important}.layout .phone .home-tools .ig-tool-label strong{font-size:15px!important}.layout .phone .home-tools .ig-tool-label small{font-size:12px!important}.layout .phone .home-tools .ig-icon{width:48px;height:48px;flex-basis:48px}}
+@media(max-width:800px){.layout .ig-home{padding:14px;grid-area:auto}.layout .ig-home .ig-scenes{height:clamp(88px,28vw,160px)}.layout .ig-home h2{font-size:17px}.layout .ig-home p{font-size:13px;margin:6px 0}.layout .ig-actions{gap:8px}.layout .ig-actions button{font-size:13px}.layout .phone .home-tools .quickblock .quick-four .home-shortcut{min-height:61px}.layout .phone .home-tools .quickblock .v3-label{font-size:16px!important}}
+
+.layout .phone .home-tools .quick-four.dh-grid .home-shortcut{flex:1 0 66px;height:auto!important}
+.layout .ig-home .ig-all{display:inline-flex;align-items:center}
+.ig-actions .ig-view svg{width:15px;height:15px;margin-right:6px;stroke:none;fill:currentColor}
+@media(max-width:800px){
+ .layout:not(.workspace-open) .home-conversation .home-welcome{min-height:76px!important}
+ .layout:not(.workspace-open) .home-conversation .home-welcome p{max-width:78%;font-size:12px;margin:5px 0 0}
+ .layout:not(.workspace-open) .home-chat-prompts{margin-bottom:8px}
+ .layout .ig-home .ig-scenes{height:clamp(82px,24vw,155px)}
+ .layout .ig-home header .ig-all{min-height:32px}
+ .layout .ig-home h2{margin-top:8px}
+ .layout .home-tools{margin-bottom:12px}
+ .layout .ig-home .ig-tags{margin-bottom:8px}
+ .layout .ig-home .ig-actions button{font-size:12px}
+ .layout .ig-home .ig-actions{gap:6px}
+ .layout .phone .home-tools .quickblock .quick-four .home-shortcut{flex-basis:61px}
+}
+
+@media(max-width:800px){
+  .layout .home-tools .quickblock .quick-four.dh-grid{display:flex!important;flex-flow:column nowrap!important;grid-template-columns:minmax(0,1fr)!important}
+  .layout .home-tools .quickblock .quick-four.dh-grid .home-shortcut{width:100%!important;max-width:none!important}
+  .layout .ig-home header .ig-all{height:32px;min-height:32px!important}
+  .layout .ig-home h2{font-size:16px}
+  .layout .ig-home{padding-top:10px}
+  .layout .hc-suggestions p{font-size:12px}
+}
+
+.layout .ig-home header .ig-ask{font-weight:650;color:#155ecc;font-size:14px;white-space:nowrap;min-height:27px}
+.layout .ig-home header .ig-ask:hover{text-decoration:underline}
+@media(max-width:800px){.layout .ig-home header .ig-ask{font-size:13px;min-height:36px}}

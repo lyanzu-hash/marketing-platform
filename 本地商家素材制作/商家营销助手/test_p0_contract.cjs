@@ -6,7 +6,7 @@ for(const file of ['PC端_商家营销助手.html','手机端_商家营销助手
  const html=fs.readFileSync(path.join(dir,file),'utf8');
  const get=(a,b)=>html.slice(html.indexOf(a)+a.length,html.indexOf(b,html.indexOf(a)+a.length));
  const basic=get('const storePatterns=','const patternNames');
- const ctx=vm.createContext({console,storePatterns:vm.runInNewContext(basic.trim().replace(/;$/,'')),patternNames:Array.from(['生鲜果蔬','服饰零售','生活服务','餐饮','通用']),patternMethods:['模板跟拍','照片成片','数字主播','数字店员'],orders:[[0,1,2],[1,0,2],[2,1,0]],media:[vid(20),photo],activeStoreId:branch,route:'food'});
+ const ctx=vm.createContext({console,atob,URL,Blob,storePatterns:vm.runInNewContext(basic.trim().replace(/;$/,'')),patternNames:Array.from(['生鲜果蔬','服饰零售','生活服务','餐饮','通用']),patternMethods:['模板跟拍','照片成片','数字主播','数字店员'],orders:[[0,1,2],[1,0,2],[2,1,0]],media:[vid(20),photo],activeStoreId:branch,route:'food'});
  vm.runInContext(get('/* BEGIN P0 TEMPLATES */','/* END P0 TEMPLATES */')+'\nglobalThis.templates=p0Templates;',ctx);
  vm.runInContext(get('/* BEGIN P0 WORKFLOW */','/* END P0 WORKFLOW */')+'\nglobalThis.workflow=p0Workflow;',ctx);
  const {templates,workflow,storePatterns}=ctx;

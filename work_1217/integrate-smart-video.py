@@ -87,7 +87,8 @@ def build(text):
     text=text.replace("__PHOTO_PARSE__|","照片成片|图生视频|")
     text=run_path(str(R/"integrate-p0.py"))["integrate"](text)
     text=run_path(str(R/'integrate-v14.py'))['integrate'](text)
-    return run_path(str(R/'integrate-seedance.py'))['integrate'](text)
+    text=run_path(str(R/'integrate-seedance.py'))['integrate'](text)
+    return run_path(str(R/'integrate-people.py'))['integrate'](text)
 
 if __name__=='__main__':
     paths=[base['OUT']/f'{kind}端_商家营销助手.html' for kind in ('PC','手机')]

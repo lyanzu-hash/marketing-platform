@@ -90,6 +90,13 @@ def pilot_handler(app,db,public,ai_enabled):
     if not ai_enabled:
         app.BRIDGE.models={}
     else:
+        if os.getenv('TRIAL_IMAGE_PROVIDER')=='openai':
+            app.BRIDGE.models['image_edit']={
+                'adapter':'images','url':'https://api.openai.com/v1/images/edits',
+                'model':'gpt-image-1.5','api_key_env':'OPENAI_API_KEY','mode':'multipart',
+                'request':{'model':'${model}','prompt':'${prompt}','size':'${size}',
+                           'quality':'high','input_fidelity':'high','n':1,'output_format':'png'},
+                'files':{'image':'${reference_data_url}'},'response_path':'data.0.b64_json','timeout':180}
         model=os.getenv('MERCHANT_CONSULTATION_MODEL','').strip()
         if model and isinstance(app.BRIDGE.models.get('text'),dict):
             app.BRIDGE.models['text']={**app.BRIDGE.models['text'],'model':model}
@@ -105,6 +112,7 @@ def pilot_handler(app,db,public,ai_enabled):
         server_version='MerchantPilot'
         sys_version=''
         cookie_name='__Host-merchant_session' if public else 'merchant_pilot'
+        lan_guest=False
         cookie_header=None
         def log_message(self,fmt,*args):
             return
@@ -146,6 +154,8 @@ def pilot_handler(app,db,public,ai_enabled):
 
         def check_origin(self):
             expected=public or 'http://127.0.0.1:%d'%self.server.server_port
+            if self.lan_guest:
+                expected='http://%s:%d'%self.server.server_address
             if self.headers.get('Host','').lower()!=urlsplit(expected).netloc:
                 raise TrialError('访问地址不正确',403)
             if self.command=='POST':
@@ -166,6 +176,8 @@ def pilot_handler(app,db,public,ai_enabled):
                 self.json({'error':str(exc)},exc.status)
             except (ValueError,KeyError,TypeError,RecursionError,CookieError,OverflowError):
                 self.json({'error':'请检查提交数据的格式'},400)
+            except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
+                self.close_connection=True
             except (OSError,sqlite3.Error):
                 self.json({'error':'暂时无法访问存储，请稍后重试'},503)
             return False
@@ -198,6 +210,8 @@ def pilot_handler(app,db,public,ai_enabled):
                     self.login_page()
                     return False
                 raise TrialError('请重新登录商家账号',401)
+            if self.lan_guest and user['role']=='admin':
+                raise TrialError('管理员仅可在主机登录',403)
             self.user=user
             self.owner=user['id']
             actor.set(self.owner)
@@ -239,6 +253,9 @@ def pilot_handler(app,db,public,ai_enabled):
                 caps['cm_i2v']=app.i2v_spec() if ai_enabled and user['ai_limit'] else {'available':False,'reason':'当前账号未开通外部 AI'}
                 caps['cm_i2v']['can_submit']=bool(caps['cm_i2v']['available'] and has_ai_quota(user))
                 caps['cm_i2v']['remaining']=None if user['ai_limit']==-1 else max(0,user['ai_limit']-user['ai_used'])
+                if hasattr(app.BRIDGE,'guide'):
+                    from live_video import REFERENCE_RATES
+                    caps['reference_rates']=REFERENCE_RATES
                 caps['phone_access']='trial'
                 if not ai_enabled or user['ai_limit']==0:
                     caps['models']={k:False for k in caps['models']}
@@ -253,6 +270,28 @@ def pilot_handler(app,db,public,ai_enabled):
                     raise TrialError('此账号暂未开通外部 AI 制作，请使用本地制作',403)
                 if path not in ('/api/cm-clip','/api/cm-i2v','/api/jobs') and not has_ai_quota(user):
                     raise TrialError('今日 AI 次数已用完，请使用本地制作',429)
+                if (path in ('/api/cm-clip','/api/cm-i2v') and hasattr(app.BRIDGE,'guide')
+                        and self.headers.get('X-Director-Order')=='1'):
+                    if claimed!=self.owner:raise TrialError('请刷新页面并核对当前登录账号',401)
+                    if getattr(self.server,'stopping',False):raise TrialError('服务正在退出',503)
+                    photo=path=='/api/cm-i2v'
+                    data=self.json_body(62*MIB if photo else 16384)
+                    sound=data.pop('sound',False)
+                    if type(sound)!=bool:raise TrialError('声音选项无效')
+                    if sound and isinstance(data.get('prompt'),str) and data['prompt'].strip():
+                        data['prompt']+='\n仅保留自然环境与动作音效，不要音乐、人声、旁白。'
+                    try:
+                        if photo:
+                            job=app.create_cm_i2v(data,self.owner,self.reserve,sound=sound)
+                        else:
+                            subject=app.user_text(data.pop('subject',None),'商品名称',48)
+                            branch=app.user_text(data.pop('client_store',None),'门店编号',50)
+                            job=app.create_cm_clip(data,self.owner,self.reserve,duration=data.pop('duration',None),
+                                ratio=data.pop('ratio',None),sound=sound,client_store=branch,subject=subject)
+                    except app.ModelError as exc:
+                        raise TrialError(str(exc)) from None
+                    self.json(app.snapshot(job),202)
+                    return False
             return True
 
         def online_materials(self,action,post,token,claimed):
@@ -266,7 +305,9 @@ def pilot_handler(app,db,public,ai_enabled):
                 raise TrialError('没有此接口',404)
             if claimed!=self.owner:
                 raise TrialError('请刷新页面并核对当前登录账号',401)
-            limits={'vision': 22*MIB, 'video-plan': 22*MIB, 'edit': 67*MIB, 'batch/submit': 67*MIB,
+            if action=='edit' and not has_ai_quota(self.user):
+                raise TrialError('今日 AI 次数已用完，请使用基础优化',429)
+            limits={'select-photos': 4*MIB, 'vision': 22*MIB, 'video-plan': 22*MIB, 'edit': 67*MIB, 'batch/submit': 67*MIB,
                     'transcribe': 34*MIB, 'live/append': 110_000, 'handoff': 40*MIB}
             payload=self.json_body(limits.get(action,20_000))
             if not self.server.materials.acquire(blocking=False):
@@ -282,6 +323,10 @@ def pilot_handler(app,db,public,ai_enabled):
                     result=online.handoff(payload)
                 else:
                     result=service.generate(action,payload)
+                if action=='edit' and payload.get('purpose')=='video_reference' and isinstance(result,tuple):
+                    import uuid
+                    title=str(payload.get('store',''))+' · '+(payload.get('requirements') or payload.get('visual') or '商品精修')
+                    db.history_save(self.owner,'photo',uuid.uuid4().hex,title,result[0])
                 user=db.session(token)
                 if not user or user['id']!=self.owner:
                     raise TrialError('登录状态已变化，请重新登录',401)
@@ -337,12 +382,40 @@ def pilot_handler(app,db,public,ai_enabled):
                 raise TrialError('请刷新页面并核对当前登录账号',401)
             if reason:
                 raise TrialError(reason,403)
-            payload=self.json_body(consultation.MAX_BODY)
+            guided=hasattr(app.BRIDGE,'guide')
+            payload=self.json_body(4*MIB if guided else consultation.MAX_BODY)
             if not self.server.consultations.acquire(blocking=False):
                 raise TrialError('在线助手正忙，请稍后再试',503)
             try:
-                result=consultation.interpret(app.BRIDGE,payload)
-            except app.ModelError:
+                if guided and payload.get('director') is True:
+                    self.send_response(200)
+                    self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
+                    self.send_header('Connection','close')
+                    self.close_connection=True
+                    self.end_headers()
+                    def emit(**packet):
+                        self.wfile.write((json.dumps(packet,ensure_ascii=False)+'\n').encode())
+                        self.wfile.flush()
+                    try:
+                        result=app.BRIDGE.guide(payload,lambda text:emit(preview=text))
+                        user=db.session(token)
+                        if not user or user['id']!=self.owner:
+                            return emit(error='登录状态已变化，请重新登录')
+                        return emit(result=result)
+                    except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
+                        return
+                    except Exception:
+                        return emit(error='这次没收到完整建议，已保留原方案，请重试。')
+                if guided and payload.get('homeAdvice') is True:
+                    try:
+                        result=app.BRIDGE.guide(payload,None,home=True)
+                    except RuntimeError:
+                        raise TrialError('本店建议暂不可用，请重试',502) from None
+                else:
+                    result=consultation.interpret(app.BRIDGE,payload)
+            except app.ModelError as exc:
+                if getattr(exc,'status',None)==429:
+                    raise TrialError('在线理解受限，请检查额度或稍后重试。',429) from None
                 raise TrialError('在线助手暂时不可用',502) from None
             except ValueError as exc:
                 raise TrialError(str(exc),400) from None
@@ -410,7 +483,9 @@ def pilot_handler(app,db,public,ai_enabled):
 
         def login_page(self):
             html=(runtime.ROOT/'trial.html').read_text(encoding='utf-8')
-            setup=not public and not db.has_admin()
+            setup=not public and not self.lan_guest and not db.has_admin()
+            if self.lan_guest:
+                html=html.replace('试用版</small>','局域网共享</small>').replace('<form method="post" id="tr-auth"', '<p style="font-size:13px;color:#75551a">仅限可信内网，连接未加密。请使用专用密码，勿上传敏感素材。</p><form method="post" id="tr-auth"')
             tag='<script>window.TRIAL_SETUP='+json.dumps(setup)+'</script>'
             self.send_page(html.replace('</head>',tag+'</head>',1).encode())
 
@@ -418,6 +493,7 @@ def pilot_handler(app,db,public,ai_enabled):
             latest = all((runtime.LATEST_DEMO_DIR / name).is_file()
                          for name in set(runtime.LATEST_DEMO_PAGES.values()))
             encoded = json.dumps(dict(self.user, latest_demo=latest,
+                                      lan_codex=bool(self.user['ai_limit'] and getattr(app.BRIDGE,'executable',None)),
                                       online_materials=bool(ai_enabled and self.user['ai_limit'])),
                                  ensure_ascii=True).replace('<', '\\u003c')
             account = ('<link rel="stylesheet" href="/trial.css"><script>window.TRIAL_USER=' +
@@ -440,7 +516,7 @@ def pilot_handler(app,db,public,ai_enabled):
             name=payload.get('username')
             password=payload.get('password')
             if path.endswith('/bootstrap'):
-                if public:
+                if public or self.lan_guest:
                     raise TrialError('仅可在服务器本机初始化管理员',403)
                 with self.server.first_run:
                     if db.has_admin():
@@ -452,11 +528,38 @@ def pilot_handler(app,db,public,ai_enabled):
                 token,user=db.register(name,password,payload.get('invite'),ip,policy='pilot-privacy-v1')
             else:
                 token,user=db.login(name,password,ip)
+            if self.lan_guest and user['role']=='admin':
+                db.logout(token)
+                raise TrialError('管理员仅可在主机登录',403)
             self.session_cookie(token)
             self.json({'user':user})
 
         def account(self,action,post,token):
             uid=self.owner
+            if action in ('history','save-chat') and post:
+                if self.headers.get('X-Trial-User')!=uid:
+                    raise TrialError('请核对登录账号',401)
+                body=self.json_body(16*MIB if action=='save-chat' else 8192)
+                item=body.get('item','')
+                if not isinstance(item,str):
+                    raise TrialError('记录编号错误')
+                if action=='save-chat':
+                    chat=body.get('chat')
+                    refs=body.get('refs')
+                    if not isinstance(chat,dict) or not isinstance(chat.get('messages'),list) or (refs is not None and not isinstance(refs,list)):
+                        raise TrialError('记录格式错误')
+                    db.history_save(uid,'chat',item,str(body.get('title','')),json.dumps(chat,ensure_ascii=False).encode(),None if refs is None else json.dumps(refs).encode())
+                    return self.json({'ok':True})
+                kind=body.get('kind')
+                if kind not in ('photo','chat'):
+                    raise TrialError('记录类型错误')
+                result=db.history(uid,kind,item)
+                if not item:
+                    return self.json({'rows':result})
+                raw,refs=result
+                if kind=='photo':
+                    return self.send_page(raw,'image/jpeg' if raw.startswith(b'\xff\xd8') else 'image/png')
+                return self.json({'chat':json.loads(raw),'refs':json.loads(refs or b'[]')})
             if action in ('editor-meta','editor-workspace','editor-delete'):
                 if self.headers.get('X-Trial-User')!=uid:
                     raise TrialError('请刷新页面并核对当前登录账号',401)
@@ -526,7 +629,12 @@ def pilot_handler(app,db,public,ai_enabled):
                     self.session_cookie('')
                     return self.json({'ok':True})
                 if action=='invite':
-                    return self.json(db.invite(uid))
+                    result=db.invite(uid)
+                    if getattr(self.server,'share_url',None):
+                        import segno
+                        result['link']=self.server.share_url+'#invite='+result['code']
+                        result['qr']=segno.make_qr(result['link']).png_data_uri(scale=5)
+                    return self.json(result)
                 if action=='user':
                     user=db.update_user(uid,data.get('id'),data.get('enabled'),
                                         data.get('local_limit'),data.get('ai_limit'))

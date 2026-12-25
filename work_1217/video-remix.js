@@ -408,7 +408,7 @@ const videoRemix=(()=>{
         }[key]||[name,detail,end];
         const d={base:-1,store:shop,name,price,unit,enabled:true,end:'',text:fact||name,userText:true,
           answer:fact,factName:name,ask:sector===3?1:0,tag:0,plan:0,cover:0,sec,track:-1,offset:0,volume:70,
-          making:'shoot',videoPrompt:versionNote(key),remixTitle:title,remixGroup:group,remixLabels:['开头','中段','片尾'],reelStyle:sector};
+          making:'shoot',videoDirection:'实拍剪辑 · '+title,videoPrompt:versionNote(key),remixTitle:title,remixGroup:group,remixLabels:['开头','中段','片尾'],reelStyle:sector};
         const problem=easyProblem({...d,text:captions.join(' ')});
         if(problem)return issue(problem);
         for(const k of Object.keys(previewSettings))if(k.startsWith('output'))d[k]=snap(previewSettings[k]);

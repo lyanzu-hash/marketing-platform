@@ -120,3 +120,26 @@
 .hc-suggestion-actions button{min-height:40px;padding:7px 12px;border:1px solid #c8def9;border-radius:10px;font-size:13px;color:#174f99;background:white;cursor:pointer}
 .hc-suggestion-actions button:hover{background:#e8f1ff}
 @media(max-width:800px){.hc-suggestions{margin:4px 0 6px;padding:10px}.hc-suggestion-actions button{padding:6px 9px;font-size:12px}}
+
+.hc-live-title{display:flex;align-items:center;gap:12px;font-size:12px;color:#547193}
+.hc-live-title span{font-weight:700;font-size:15px;color:#122f52;display:flex;align-items:center;gap:7px}
+.cr-live:before{content:'';width:8px;height:8px;border-radius:50%;background:#0ca678;box-shadow:0 0 0 3px #13b88217}
+
+.hc-live-title .hc-help{font:inherit;cursor:pointer;margin-left:auto;color:#536e8f;background:none;border:0;padding:2px 0;min-height:0}
+.hc-live-title .hc-help:hover{text-decoration:underline}
+#hc-info{font-size:12px;line-height:1.7;margin-top:10px;padding-top:8px;border-top:1px solid #dfebf6;color:#486380}
+.hc-assets small{align-self:center;font-size:12px;color:#486380;white-space:normal}
+
+@media(max-width:800px){
+  .layout .hc-live-title .hc-help{min-height:27px!important;height:27px!important;padding:0!important}
+  .layout .hc-suggestions p{margin:3px 0 7px;font-size:12px}
+  .layout .hc-suggestions{margin-top:0}
+}
+.hc-asset{display:grid;gap:4px;justify-items:center}
+.hc-asset .hc-edit{font-size:12px;color:#1258b9;background:#eaf3ff;border:0;border-radius:8px;padding:6px 5px;white-space:nowrap;cursor:pointer}
+.hc-asset .hc-edit:hover{background:#dbeaff}
+.hc-assets:not(:empty){max-height:min(33dvh,260px);overflow-y:auto;overscroll-behavior:contain;padding-bottom:6px}
+.hc-many{position:sticky;top:0;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:100%;padding:5px 0;background:#f2f7fd;font-size:12px;color:#28476b}
+.hc-many b{margin-right:auto}
+.hc-many button{border:0;border-radius:10px;padding:8px 10px;background:#e1edff;color:#1556b8;font-size:13px;cursor:pointer}
+.hc-many button[data-rank]{background:#165fcf;color:white}

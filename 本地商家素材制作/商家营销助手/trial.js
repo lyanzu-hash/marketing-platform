@@ -84,7 +84,7 @@
     const self = u.id === uid;
     const counts = (used, limit) => used + ' / ' + (limit === -1 ? '不限' : limit);
     const limit = (title, key) =>
-      `<label>${title}<input name="${key}" type="number" min="${self && key === 'ai_limit' ? -1 : 0}" max="1000000" step="1" required value="${u[key]}"></label>`;
+      `<label>${title}<input name="${key}" type="number" min="${(self || u.lan_ai) && key === 'ai_limit' ? -1 : 0}" max="1000000" step="1" required value="${u[key]}"></label>`;
     return `<summary>
         <span class="tr-row"><b>${escape(u.username)}${self ? '（我）' : ''}</b>
           <span class="tr-status ${u.enabled ? '' : 'tr-off'}">${u.enabled ? '已启用' : '已停用'}</span>
@@ -93,7 +93,7 @@
       </summary>
       <form method="post">
         <div class="tr-limits">${limit(inVideoEditor ? '服务端每日上限' : '本地每日上限', 'local_limit')}${limit('AI 每日上限', 'ai_limit')}</div>
-        <small>每日上限可设为 0–1000000 次，设为 0 即关闭该项。${self ? '管理员 AI 上限填 -1 表示不限次数，模型服务仍按实际调用计费。' : ''}</small>
+        <small>每日上限可设为 0–1000000 次，设为 0 即关闭该项。${(self || u.lan_ai) ? 'AI 上限填 -1 表示不限次数，模型服务仍按实际调用计费。' : ''}</small>
         <div class="tr-row">
           <label class="tr-check"><input type="checkbox" name="enabled" ${u.enabled ? 'checked' : ''} ${self ? 'disabled' : ''}>启用账号</label>
           <button type="submit" class="tr-primary">保存设置</button>
@@ -263,7 +263,13 @@
       const notice = find('#tr-code p');
       invite.onclick = () => perform(invite, find('#tr-invite-error'), async () => {
         const result = await request('invite', {});
-        code.value = result.code;
+        code.value = result.link || result.code;
+        if(result.qr){
+          let qr=find('#tr-code img');
+          if(!qr){qr=document.createElement('img');qr.alt='手机扫码注册';qr.width=180;find('#tr-code').append(qr)}
+          qr.src=result.qr;
+          code.setAttribute('aria-label','局域网邀请链接');
+        }
         notice.textContent = '';
         find('#tr-code').hidden = false;
         find('#tr-code small').textContent = '仅可使用一次，北京时间 ' + expiry(result.expires) + ' 前有效。离开页面前请复制保存。';
@@ -273,7 +279,7 @@
       find('#tr-code button').onclick = async () => {
         try {
           await navigator.clipboard.writeText(code.value);
-          notice.textContent = '邀请码已复制';
+          notice.textContent = code.value.includes('#invite=')?'邀请链接已复制':'邀请码已复制';
         } catch {
           code.focus();
           code.select();

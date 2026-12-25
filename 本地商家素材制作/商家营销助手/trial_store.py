@@ -21,7 +21,7 @@ _ROUNDS = 600_000
 _WINDOW = 300
 
 def has_ai_quota(user, count=1):
-    return ((user['ai_limit'] == -1 and user['role'] == 'admin')
+    return ((user['ai_limit'] == -1 and (user['role'] == 'admin' or user.get('lan_ai')))
             or user['ai_used'] + count <= user['ai_limit'])
 
 
@@ -147,6 +147,11 @@ CREATE TABLE IF NOT EXISTS trial_consents (
     accepted INTEGER NOT NULL,
     PRIMARY KEY(uid,policy)
 );
+CREATE TABLE IF NOT EXISTS merchant_history (
+ uid TEXT NOT NULL REFERENCES trial_users(id), kind TEXT NOT NULL, item TEXT NOT NULL,
+ title TEXT NOT NULL, updated INTEGER NOT NULL, content BLOB NOT NULL, refs BLOB,
+ PRIMARY KEY(uid,kind,item)
+);
 CREATE TABLE IF NOT EXISTS trial_editor_workspaces (
     uid TEXT PRIMARY KEY REFERENCES trial_users(id),
     version INTEGER NOT NULL,
@@ -173,6 +178,7 @@ FROM trial_users u LEFT JOIN trial_usage d ON d.uid=u.id AND d.day=?
 class TrialStore:
     def __init__(self, db_path):
         self.path = db_path
+        self.new_account_ai_limits = {}
         price = os.environ.get('TRIAL_AI_FEN_PER_CALL', '').strip()
         if price and not re.fullmatch(r'[0-9]{1,9}', price):
             raise TrialError('TRIAL_AI_FEN_PER_CALL 应为非负整数（分）')
@@ -198,6 +204,8 @@ class TrialStore:
 
     def _public(self, row):
         user = dict(row)
+        if self.new_account_ai_limits.get('merchant') == -1:
+            user['lan_ai']=True
         user['enabled'] = bool(user['enabled'])
         if not user['ai_used']:
             user['cost_fen'] = 0 if self.price is not None else None
@@ -223,13 +231,12 @@ class TrialStore:
         with self._db() as db:
             return self._user(db, uid, _now())
 
-    @staticmethod
-    def _insert(db, username, role, salt, verifier, now):
+    def _insert(self, db, username, role, salt, verifier, now):
         uid = secrets.token_hex(16)
         try:
             db.execute('''INSERT INTO trial_users
-                (id,username,role,salt,rounds,verifier,created) VALUES (?,?,?,?,?,?,?)''',
-                       (uid, username, role, salt, _ROUNDS, verifier, now))
+                (id,username,role,salt,rounds,verifier,created,ai_limit) VALUES (?,?,?,?,?,?,?,?)''',
+                       (uid, username, role, salt, _ROUNDS, verifier, now, self.new_account_ai_limits.get(role,0)))
         except sqlite3.IntegrityError:
             raise TrialError('管理员已初始化' if role == 'admin' else '该账号已被使用', 409) from None
         return uid
@@ -390,9 +397,9 @@ class TrialStore:
             self._require(db, admin_uid, admin=True)
             if not isinstance(uid, str) or not isinstance(enabled, bool):
                 raise TrialError('账号或启用状态错误')
-            # Only the sole administrator can opt into unlimited AI calls.
+            allow_unlimited = uid == admin_uid or self.new_account_ai_limits.get('merchant') == -1
             if (type(local_limit) is not int or not 0 <= local_limit <= MAX_LIMIT
-                    or type(ai_limit) is not int or not (-1 if uid == admin_uid else 0) <= ai_limit <= MAX_LIMIT):
+                    or type(ai_limit) is not int or not (-1 if allow_unlimited else 0) <= ai_limit <= MAX_LIMIT):
                 raise TrialError('每日限额须为 0 至 1000000 的整数')
             if uid == admin_uid and not enabled:
                 raise TrialError('不能停用自己的管理员账号')
@@ -477,6 +484,27 @@ class TrialStore:
                 raise TrialError('另一台设备已更新工作区，请刷新后重试', 409)
             db.execute('INSERT OR REPLACE INTO trial_workspaces VALUES (?,?,?)', (uid, version + 1, raw))
             return {'version': version + 1, 'data': data}
+
+    def history_save(self,uid,kind,item,title,content,refs=None):
+        if not isinstance(item,str) or not re.fullmatch('[a-zA-Z0-9_-]{8,80}',item):
+            raise TrialError('记录编号错误')
+        with self._db(write=True) as db:
+            self._require(db,uid)
+            db.execute('''INSERT INTO merchant_history VALUES(?,?,?,?,?,?,?)
+                ON CONFLICT(uid,kind,item) DO UPDATE SET title=excluded.title,
+                updated=excluded.updated,content=excluded.content,
+                refs=coalesce(excluded.refs,merchant_history.refs)''',
+                (uid,kind,item,title[:140],int(time.time()*1000),content,refs))
+
+    def history(self,uid,kind,item):
+        with self._db() as db:
+            self._require(db,uid)
+            if not item:
+                return [dict(row) for row in db.execute('SELECT item,title,updated FROM merchant_history WHERE uid=? AND kind=? ORDER BY updated DESC',(uid,kind))]
+            row=db.execute('SELECT content,refs FROM merchant_history WHERE uid=? AND kind=? AND item=?',(uid,kind,item)).fetchone()
+            if not row:
+                raise TrialError('未找到记录',404)
+            return row['content'],row['refs']
 
     def editor_meta(self, uid):
         with self._db() as db:

@@ -33,7 +33,7 @@ const statsView=(()=>{
    '<div><label class="field" for="statItem">商品或服务</label><select id="statItem">'+s.list.map((p,i)=>'<option value="'+i+'" '+(p===product?'selected':'')+'>'+esc(mtLabel(p))+'</option>').join('')+'</select></div>'+
    '<div class="bar"><label for="statDays">前后各看几天</label><select style="width:auto" id="statDays">'+period.map(n=>'<option value="'+n+'" '+(days===n?'selected':'')+'>'+n+' 天</option>').join('')+'</select></div>'+
    '<div class="two">'+column(true)+column(false)+'</div><small role="alert" id="statError" style="color:#aa361e" hidden></small>'+
-   B('statSave','保存并看变化','','primary wide')+'<small>每个商品和天数组合保留最近一次手填结果。刷新页面后清空。</small>'+
+   B('statSave','保存并看变化','','primary wide')+'<small>每个商品和天数组合保留最近一次手填结果。结果保存在当前浏览器。</small>'+
    '<div id="statResult" aria-live="polite">'+(v?result(v):'')+'</div>'
  }
  function context(){
@@ -56,6 +56,7 @@ const statsView=(()=>{
   const i=s.measures.findIndex(m=>m.code===v.code&&m.days===days);
   if(i!==-1)s.measures.splice(i,1);
   s.measures.unshift(v);
+  localWorkspace.schedule();
   const area=$('#statResult');area.innerHTML=result(v);
   area.scrollIntoView({block:'nearest'})
  }

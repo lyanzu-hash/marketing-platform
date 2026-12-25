@@ -4,7 +4,7 @@ const clerkPortrait = new Image();
 clerkPortrait.src = clerkImage;
 
 function drawClerk(context, x, y, width, height, time, talking = true) {
-  if (!clerkPortrait.naturalWidth) return;
+  if ((typeof digitalPeople!=="undefined" && digitalPeople.draw(context,x,y,width,height,true)) || !clerkPortrait.naturalWidth) return;
   const inset = Math.min(width, height) * .037;
   const ratio = Math.min((width - 2 * inset) / clerkPortrait.naturalWidth,
                          (height - 2 * inset) / clerkPortrait.naturalHeight);

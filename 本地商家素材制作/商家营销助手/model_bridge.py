@@ -50,6 +50,8 @@ class UpstreamHTTPError(ModelError):
         self.status = status
         self.retry_after = retry_after
 
+class ImageQuotaError(UpstreamHTTPError): pass
+
 class VideoTerminalError(ModelError):
     """The provider explicitly ended this video task without a usable result."""
 
@@ -95,9 +97,38 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
 OPENER=urllib.request.build_opener(NoRedirect)
+def workbench_http(url,method,payload,headers,timeout):
+    # urllib forces Connection: close. This server can truncate a multi-record
+    # TLS response on close. Read it completely before closing the client end.
+    target=urllib.parse.urlsplit(url)
+    if target.scheme!='https' or target.netloc!=IMAGE_SITE:
+        raise ModelError('工作台地址不匹配')
+    conn=http_client.HTTPSConnection(IMAGE_SITE,timeout=timeout)
+    try:
+        path=urllib.parse.urlunsplit(('', '',target.path,target.query,''))
+        conn.request(method,path,body=payload,headers={**(headers or {}),'Connection':'keep-alive'})
+        with conn.getresponse() as response:
+            if not 200<=response.status<300:
+                raise urllib.error.HTTPError(url,response.status,'图片工作台请求未完成',
+                                             response.headers,io.BytesIO(response.read(8192)))
+            expected=response.length
+            if expected is not None and expected>MAX_RESULT:
+                raise ModelError('工作台返回内容过大')
+            raw=response.read(MAX_RESULT+1)
+            if len(raw)>MAX_RESULT:
+                raise ModelError('工作台返回内容过大')
+            if expected is not None and len(raw)!=expected:
+                raise ModelConnectionError('工作台返回内容不完整，请先核对调用记录，避免重复计费')
+            return raw,response.headers.get_content_type()
+    finally:
+        conn.close()
+
+
 def http(url,method='GET',payload=None,headers=None,timeout=120):
     if urllib.parse.urlsplit(url).scheme not in ('http','https'): raise ModelError('仅支持HTTP(S)模型接口')
     try:
+        if url.startswith('https://'+IMAGE_SITE+'/') and (headers or {}).get('Authorization','').startswith('Basic '):
+            return workbench_http(url,method,payload,headers,timeout)
         req=urllib.request.Request(url,data=payload,headers=headers or {},method=method)
         with OPENER.open(req,timeout=timeout) as rs:
             content=rs.read(MAX_RESULT+1)
@@ -107,6 +138,29 @@ def http(url,method='GET',payload=None,headers=None,timeout=120):
         hint = {401:'请核对接口地址与凭据类型',403:'请核对项目和模型权限',
                 404:'请核对接口路径与模型名',429:'请求受限，请核对额度或稍后重试'}.get(e.code)
         if e.code >= 500: hint = '回执不确定，请核对服务调用记录后再重试'
+        if url in ('https://api.openai.com/v1/images/edits','https://'+IMAGE_SITE+'/v1/images/edits','https://'+IMAGE_SITE+'/v1/images/generations') and e.code in (400,429):
+            try:
+                detail=e.read(8192).lower()
+            except (OSError,http_client.HTTPException):
+                detail=b''
+            if any(t in detail for t in (b'insufficient_quota',b'billing_hard_limit',b'insufficient balance',b'insufficient funds')):
+                raise ImageQuotaError(e.code,'图片 API 可用额度不足') from None
+        if url==CMROUTER_URL and method=='POST':
+            # Use fixed messages only. Provider errors may echo credentials or image data.
+            try:
+                detail=e.read(8192).decode('utf-8','ignore').lower()
+            except (OSError,http_client.HTTPException):
+                detail=''
+            for terms,message in (
+                (('model_not_found','no available channel','无可用渠道'),'当前分组没有可用的模型渠道'),
+                (('insufficient_quota','quota_exceeded','insufficient balance','额度不足','余额不足'),'视频额度不足'),
+                (('real person','real face','sensitiveportrait','真人肖像','人脸信息'),'参考图触发平台真人肖像限制'),
+                (('content_policy_violation','sensitivecontent','内容审核不通过'),'素材或提示词未通过平台审核'),
+                (('reference_image','metadata.content','image_url'),'请检查平台的参考图片格式或限制'),
+            ):
+                if any(term in detail for term in terms):
+                    hint=message
+                    break
         retry = e.headers.get('Retry-After', '') if e.headers else ''
         raise UpstreamHTTPError(e.code, f'模型接口 HTTP {e.code}（{hint or "检查接口地址与请求字段"}）',
                                 int(retry) if re.fullmatch(r'[0-9]{1,8}', retry) else None) from None
@@ -131,6 +185,9 @@ def credential_target(cfg, url):
     if cfg.get('adapter') == 'cmrouter_video':
         return cfg.get('api_key_env') == CMROUTER_ENV and bool(CMROUTER_TARGET.fullmatch(url))
     name = (cfg.get('api_key_env') or '').upper()
+    if name=='MERCHANT_IMAGE_BASIC':
+        return cfg.get('adapter')=='images' and url in ('https://'+IMAGE_SITE+'/v1/images/edits',
+                                                       'https://'+IMAGE_SITE+'/v1/images/generations')
     if name not in ('OPENAI_API_KEY', 'OPENAI_P_API_TOKEN'):
         return True
     try:
@@ -490,7 +547,7 @@ def cmrouter_payload(params):
     if ratio not in ('16:9','9:16') or params.get('ratio', ratio) != ratio:
         raise ModelError('请选择 16:9 横屏或 9:16 竖屏，宽高需与比例一致')
     return {'model': CMROUTER_MODEL, 'prompt': prompt, 'duration': duration,
-            'resolution': '480p', 'ratio': ratio, 'generate_audio': False}
+            'resolution': '480p', 'ratio': ratio, 'generate_audio': params.get('scene_sound') is True}
 
 
 def cmrouter_video(params, request, key):
@@ -568,6 +625,11 @@ class Bridge:
     def call(self,kind,params):
         cfg=self.models.get(kind,{})
         if not self.ready(kind): raise ModelError(f'请检查 {kind} 模型配置、凭据和依赖')
+        # Copy request settings per call. Concurrent HD edits keep their own model and size.
+        if kind=='image_edit' and params.get('fast') is True and cfg.get('api_key_env')=='MERCHANT_IMAGE_BASIC':
+            sizes={'1536x1024':'1152x768','1024x1536':'768x1152','1024x1024':'896x896'}
+            params={**params,'size':sizes.get(params.get('size'),params.get('size'))}
+            cfg={**cfg,'model':'gpt-image-2.6-flare','request':{**cfg['request'],'quality':'medium'}}
         adapter=cfg.get('adapter')
         params={**params,'model':cfg.get('model','')}
         prepare_inputs(adapter,kind,params)

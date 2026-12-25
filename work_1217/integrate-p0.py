@@ -17,7 +17,7 @@ def integrate(text):
     embed('<style id="p0-style">','</style>',(R/'p0-workflow.css').read_text(),'</head>')
     embed('/* BEGIN P0 TEMPLATES */','/* END P0 TEMPLATES */',(R/'p0-template-data.js').read_text(),'function linkTemplates(home,cards){')
     embed('/* BEGIN CINEMA ENGINE */','/* END CINEMA ENGINE */',(R/'cinema-engine.js').read_text(),'function showPatterns(startWith=-1){')
-    embed('/* BEGIN P0 WORKFLOW */','/* END P0 WORKFLOW */',(R/'p0-workflow.js').read_text(),'function showPatterns(startWith=-1){')
+    embed('/* BEGIN P0 WORKFLOW */','/* END P0 WORKFLOW */',(R/'director.js').read_text()+'\n'+(R/'live-video.js').read_text()+'\n'+(R/'p0-workflow.js').read_text(),'function showPatterns(startWith=-1){')
     embed('<style id="ai-video-style">','</style>',(R/'ai-video-flow.css').read_text(),'</head>')
     embed('/* BEGIN AI VIDEO FLOW */','/* END AI VIDEO FLOW */',(R/'ai-video-flow.js').read_text(),'function showPatterns(startWith=-1){')
     if '/* P0 GALLERY */' not in text:

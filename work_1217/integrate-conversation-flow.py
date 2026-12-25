@@ -25,7 +25,7 @@ def integrate(text):
     tag='<style id="dialogue-css">'
     css=tag+'\n'+load('conversation-flow.css')+'\n'
     home=load('conversation-home.js').replace("'/*HOME_CHAT_CSS*/'",json.dumps(load('conversation-home.css'),ensure_ascii=False))
-    source=js+'\n'+home+'\n'+load('conversation-flow.js')+'\n'
+    source=js+'\n'+load('product-retouch.js')+'\n'+load('photo-batch.js')+'\n'+home+'\n'+load('conversation-flow.js')+'\n'
     # Keep the editor, the saved prompt and a reopened conversation on one price.
     if "priceUnit:d.unit" not in text:
         replace("subject:d.name.trim(), focus:focus||'', concern:",
