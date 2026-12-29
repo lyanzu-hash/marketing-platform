@@ -42,7 +42,7 @@ def configure_models(local):
 
 
     # Both listeners share login, metering and the same restricted inference adapter.
-    app.BRIDGE=LanCodex(app.BRIDGE)
+    app.BRIDGE=LanCodex(app.BRIDGE,owner=trial.actor.get)
     local.online.bridge=app.BRIDGE
 
 

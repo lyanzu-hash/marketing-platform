@@ -10,6 +10,11 @@ import live_chat as chat
 
 
 class LocalChat(unittest.TestCase):
+    def setUp(self):
+        disabled = patch.object(chat.ds, 'enabled', return_value=False)
+        disabled.start()
+        self.addCleanup(disabled.stop)
+
     def test_store_industry_context(self):
         data=dict(creative=True,message='想做一段视频')
         self.assertEqual(chat.context(dict(data,industry='宠物店'))['industry'],'宠物店')
@@ -30,6 +35,18 @@ class LocalChat(unittest.TestCase):
         self.assertEqual(chat.home_advice(data,worker)['opening'],'近景')
         with self.assertRaises(ValueError):
             chat.home_advice(dict(data,seconds=0),worker)
+
+    def test_video_groups(self):
+        data=dict(creative=True,message='介绍商品',refs=['a','b'],videoPages=[['c','d'],[]],
+                  videoNotes=['10秒，使用场景',''])
+        self.assertEqual(chat.reference_pages(data),[['a','c','d'],['b']])
+        payload=chat.context(data)
+        self.assertEqual(payload['imageCount'],2)
+        self.assertEqual(payload['videoNotes'][0]['pages'],3)
+        with self.assertRaises(ValueError):
+            chat.context(dict(data,videoPages=[['c']*4,[]]))
+        with self.assertRaises(ValueError):
+            chat.context(dict(data,videoNotes=['bad']))
 
     def test_streaming_image_order(self):
         def photo(color):

@@ -105,6 +105,7 @@ def creative(bridge, data):
         '仅在用户明确满意并同意按已有方案生成时 next=generate。只进入确认步骤，不能声称已提交或付款。'
         'channel 为美团、门店屏幕、抖音、朋友圈、其他或空，size 为16:9、9:16、1:1、3:4或空。未知填空字符串，出稿给出推荐值和简短 subject。'
         +json.dumps(context,ensure_ascii=False))
+    if refs and 'branchId' in data:params['branchId']=data['branchId']
     result=bridge.call('vision' if refs else 'text',params)
     if not isinstance(result,dict):raise ValueError('方案格式错误')
     out={k:plain(result.get(k,''),n) for k,n in dict(subject=48,channel=12,size=8,reply=800,prompt=4096).items()}

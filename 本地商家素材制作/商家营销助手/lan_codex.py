@@ -1,5 +1,6 @@
 """Scoped Codex text/vision adapter for the signed-in LAN workspace."""
 import io
+import deepseek_text as ds
 import json
 import os
 from pathlib import Path
@@ -43,7 +44,8 @@ def thumbnail(value,path):
         ImageOps.exif_transpose(im).convert('RGB').save(path,'JPEG',quality=90)
 
 class LanCodex:
-    def __init__(self,base):
+    def __init__(self,base,owner=lambda:None):
+        self.owner=owner
         self.base=base
         self.models=base.models
         self.executable=shutil.which('codex.exe' if os.name=='nt' else 'codex')
@@ -62,7 +64,7 @@ class LanCodex:
         for worker in self.workers:self.available.put(worker)
 
     def warm(self):
-        if self.executable:
+        if self.executable and not ds.enabled():
             for worker in self.workers:
                 threading.Thread(target=worker.warm,daemon=True).start()
 
@@ -75,20 +77,31 @@ class LanCodex:
         return self.base.before_request
 
     def ready(self,kind):
-        return bool(self.executable) if kind in ('text','vision') else self.base.ready(kind)
+        return (ds.enabled() or bool(self.executable)) if kind in ('text','vision') else self.base.ready(kind)
 
     def readiness(self):
         result=self.base.readiness()
         for kind in ('text','vision'):
-            result[kind]=dict(ready=self.ready(kind),reason='主机 Codex' if self.executable else '未找到 Codex')
+            result[kind]=dict(ready=self.ready(kind),reason='DeepSeek Flash' if ds.enabled() else '主机 Codex' if self.executable else '未找到 Codex')
         return result
 
     def guide(self,data,emit,*,home=False):
         """Reuse the personal director contract with the LAN account and worker pool."""
         import live_chat
-        if not self.executable or not self.slots.acquire(blocking=False):
-            raise ModelError('主机正在处理其他请求，请稍后重试。')
-        worker=self.available.get_nowait()
+        if ds.enabled() and home:
+            return live_chat.home_advice(data,None,self.before_request)
+        if ds.enabled() and not data.get('refs'):
+            brief=live_chat.context(data)
+            result=ds.direct(brief,live_chat.INSTRUCTIONS,live_chat.SCHEMA,[],emit,self.before_request)
+            out=live_chat.validate(result,0)
+            out.update(model=ds.MODEL,generate=bool(brief['draft'] and out['generate']))
+            return out
+        use_ds=ds.enabled()
+        worker=None
+        if not use_ds:
+            if not self.executable or not self.slots.acquire(timeout=0 if home else 10):
+                raise ModelError('主机正在处理其他请求，请稍后重试。')
+            worker=self.available.get_nowait()
         try:
             if home:
                 class Advisor:
@@ -97,40 +110,62 @@ class LanCodex:
                         return worker.ask(MODEL,rules,schema,parts,preview)
                 return live_chat.home_advice(data,Advisor())
             brief=live_chat.context(data)
-            parts=[dict(type='text',text=json.dumps(brief,ensure_ascii=False))]
-            with tempfile.TemporaryDirectory(prefix='merchant-guide-') as folder:
-                for i,value in enumerate(data.get('refs',[])):
-                    target=Path(folder)/f'{i}.jpg'
-                    live_chat.save_image(value,target)
-                    parts.append(dict(type='image',url='data:image/jpeg;base64,'+
-                                      base64.b64encode(target.read_bytes()).decode()))
+            images=live_chat.vision_pages(data)
             schema={**live_chat.SCHEMA,'properties':{**live_chat.SCHEMA['properties'],
-                    'options':{'type':'array','items':{'type':'string'},'minItems':2,'maxItems':4},
-                    'generate':{'type':'boolean'}},'required':[*live_chat.SCHEMA['required'],'generate']}
+                    'options':{'type':'array','items':{'type':'string'},'minItems':0,'maxItems':4},
+                    'generate':{'type':'boolean'}},'required':live_chat.SCHEMA['required']}
             rules=live_chat.INSTRUCTIONS+"""
 由你根据素材、历史与最新要求自主决定直接出稿、修改或追问。拍法模糊时给出不同的具体拍法供选择。
-本工作台的 options 必须有 2 到 4 个不超过 18 字的可点击回答，由你针对本轮内容生成。
+追问时 options 提供 2 到 4 个不超过 18 字的可点击回答，由你针对本轮内容生成。
 只问怎么拍或灵感时，不要直接出稿。先说看到什么、推荐什么，追问最关键的一个选择，options 为具体拍法。
 已选风格但未确定投放渠道且需要确定画幅时，问发布位置，options 提供不同渠道。门店屏幕未确定方向时建议横竖屏选项。
 已有明确要求不重复确认，缺少非关键项可以主动推荐，seconds 推荐合适的秒数。已有草稿时只修改要求变动的部分。
-出稿时 options 给出针对成片的可选微调，不再追问。满意时由应用隐藏选项。
+出稿时 options 可为空，不再追问。满意时由应用隐藏选项。
 仅当商家对已有方案明确表示满意或要求按方案生成时 generate 为 true，沿用原方案，不改写已确认稿。
 此操作仅进入付费确认页。其他情况 generate 为 false。只输出约定的 JSON。"""
-            if self.before_request:self.before_request('vision' if brief['imageCount'] else 'text')
-            result=worker.ask(MODEL,rules,schema,parts,emit)
+            if use_ds:
+                result=ds.direct(brief,rules,schema,images,emit,self.before_request,ds.scope(self.owner(),data))
+            else:
+                parts=[dict(type='text',text=json.dumps(brief,ensure_ascii=False))]
+                parts.extend(dict(type='image',url=image) for image in images)
+                if self.before_request:self.before_request('vision' if brief['imageCount'] else 'text')
+                result=worker.ask(MODEL,rules,schema,parts,emit)
             out=live_chat.validate(result,brief['imageCount'])
-            out.update(model=MODEL,generate=bool(brief['draft'] and result.get('generate') is True))
+            out.update(model=ds.MODEL if use_ds else MODEL,generate=bool(brief['draft'] and result.get('generate') is True))
             return out
         finally:
-            self.available.put(worker)
-            self.slots.release()
+            if worker is not None:
+                self.available.put(worker)
+                self.slots.release()
 
     def call(self,kind,params):
+        if kind=='vision' and ds.enabled():
+            prompt=params.get('prompt')
+            if not isinstance(prompt,str) or not 0<len(prompt)<=32000:
+                raise ModelError('请核对识图要求')
+            try:
+                buf=io.BytesIO()
+                thumbnail(params.get('reference_data_url'),buf)
+                image='data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
+                return ds.vision(prompt,image,ds.scope(self.owner(),params),self.before_request,
+                                 params.get('selection'))
+            except ds.TextError as exc:
+                raise ModelError(str(exc)) from None
+            except (ValueError,OSError,Image.DecompressionBombError):
+                raise ModelError('请检查图片格式及大小。') from None
+        if kind=='text' and ds.enabled():
+            prompt=params.get('prompt')
+            if not isinstance(prompt,str) or not 0<len(prompt)<=32000:
+                raise ModelError('请检查文字创作要求')
+            try:
+                return ds.ask(RULES,{'prompt':prompt},meter=self.before_request)
+            except ds.TextError as exc:
+                raise ModelError(str(exc)) from None
         if kind not in ('text','vision'):
             return self.base.call(kind,params)
         if not self.executable:
             raise ModelError('主机未安装 Codex。')
-        if not self.slots.acquire(blocking=False):
+        if not self.slots.acquire(timeout=10):
             raise ModelError('主机正在处理其他请求，请稍后再试。')
         try:
             with tempfile.TemporaryDirectory(prefix='merchant-lan-',ignore_cleanup_errors=True) as tmp:

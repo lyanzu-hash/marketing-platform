@@ -239,7 +239,7 @@
   const actions = {
     vision: ['vision-status', async () => {
       const [image] = await references(true, true);
-      const result = await api('vision', {image});
+      const result = await api('vision', {image,storeName:value('store')});
       notice('vision-status', '疑似商品：' + result.product + '\n可见特征：' + result.observed.join('、')
         + '\n待确认：' + result.to_confirm.join('、'));
     }],

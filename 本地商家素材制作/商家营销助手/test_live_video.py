@@ -156,6 +156,17 @@ class Orders(unittest.TestCase):
             self.assertEqual(call('history',dict(group='active'))['jobs'],[])
             self.assertEqual(len(calls),3)
             self.assertFalse(calls[2]['generate_audio'])
+            body['audio']=dict(track='warm',voice='marin',line='看看新鲜水果。',voiceVol=80,musicVol=55,scene=False,voiceConsent=True)
+            for letter,refs in [('d',[]),('e',[ref])]:
+                body.update(request_id='live_'+letter*32,refs=refs)
+                call('submit',body)
+                state=wait()
+                self.assertTrue(state['has_video'])
+                self.assertIn('未返回音轨',state['sound_notice'])
+                self.assertTrue((calls[-1]['metadata'] if refs else calls[-1])['generate_audio'])
+                self.assertIn('看看新鲜水果。',calls[-1]['prompt'])
+                self.assertIn('温馨轻快',calls[-1]['prompt'])
+            self.assertEqual(len(calls),5)
             self.assertNotIn('configure',live_video.ACTIONS)
 
 

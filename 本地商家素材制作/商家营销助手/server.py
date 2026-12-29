@@ -9,6 +9,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 import runtime
+import sys
+import soundtrack
+import video_series
 from runtime import ROOT, activate, has_media_tools
 
 activate()
@@ -34,7 +37,7 @@ DB=DATA_ROOT/'workspace.sqlite3'
 def compact_request(req):
     # A completed job only needs its metadata to list, export, edit or reuse it.
     # Never retain every historical base64 photo and video in process memory.
-    return {k:req[k] for k in ('platform','request_id','formats','count','facts','duration','ratio','voice','prompt','client_store','input_hash','resolution','shot_title','camera_note','sound')
+    return {k:req[k] for k in ('platform','request_id','formats','count','facts','duration','ratio','voice','prompt','client_store','input_hash','resolution','shot_title','camera_note','sound','project')
             if k in req}
 
 
@@ -61,6 +64,17 @@ def checkpoint(job):
         db.execute('INSERT OR REPLACE INTO jobs VALUES (?,?)', (key, json.dumps(state, ensure_ascii=False)))
 
 
+def cm_can_resume(job):
+    parts=job.get('request',{}).get('project',{}).get('parts',[])
+    # If the last render failed locally, joining already downloaded parts is safe.
+    done=job.get('completed_parts',0)
+    # A committed part is safe to skip. Never resend a started part without a ticket.
+    local_join=len(parts)>1 and done==len(parts)
+    next_part=(len(parts)>1 and 0<done<len(parts) and job.get('started_part')==done-1)
+    return bool(job.get('kind') in ('cm_clip','cm_i2v') and (job.get('cm_ticket') or local_join or next_part) and not job.get('cm_terminal')
+                and job['status'] in ('cancelled','failed'))
+
+
 def restore_jobs():
     interrupted = []
     with closing(sqlite3.connect(DB, timeout=30)) as db:
@@ -82,6 +96,8 @@ def restore_jobs():
                     if job.get('kind') in ('cm_clip','cm_i2v'):
                         job['error']=('服务重启，可继续查询原任务。' if job.get('cm_ticket') else
                                       '服务重启，未取得任务号。请先核对平台记录，避免重复计费。')
+                    if cm_can_resume(job) and not job.get('cm_ticket'):
+                        job['error']='已保存完成片段。可继续制作剩余部分，已完成片段不会重新提交。'
                     interrupted.append(job)
                 JOBS[job['id']] = job
             except (ValueError, KeyError, TypeError):
@@ -487,6 +503,8 @@ def produce_image(j, role, filename, visual, source, index=None):
 
 
 def run_job(j):
+    if j.get('request',{}).get('project',{}).get('parts') and j['request']['duration']>15:
+        return video_series.run(sys.modules[__name__],j)
     if j.get('kind')=='cm_clip':
         return run_cm_clip(j)
     if j.get('kind')=='cm_i2v':
@@ -537,19 +555,33 @@ def run_job(j):
         with LOCK:
             if j['status'] in ('completed','failed','cancelled') and j['request'] is r:
                 j['request']=compact_request(r)
-def cm_can_resume(job):
-    return bool(job.get('kind') in ('cm_clip','cm_i2v') and job.get('cm_ticket') and not job.get('cm_terminal')
-                and job['status'] in ('cancelled','failed'))
+def finish_sound(job):
+    plan=job['request'].get('audio')
+    if plan and plan.get('native'):
+        out=job['output']
+        out.update(sound_plan=plan,has_soundtrack=False,native_audio=False)
+        try:
+            out['native_audio']=any(s['codec_type']=='audio' for s in probe(file(job,'video.mp4'))['streams'])
+            if job.get('missing_audio'):
+                out['sound_notice']='以下片段未返回音轨：'+ '、'.join(map(str,job['missing_audio']))+'。请试听，未另行配音。'
+            elif job['request']['sound'] and not out['native_audio']:
+                out['sound_notice']='Seedance 未返回音轨，可在生成记录中调整声音，未另行配音。'
+        except Exception:
+            out['sound_notice']='音轨检测失败，请播放核对。未另行配音。'
+        return
+    if plan:
+        setstate(job,stage='正在合成声音',progress=98)
+        soundtrack.render(sys.modules[__name__],job,plan)
 
 
-def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sound=False,client_store='',subject=''):
+def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sound=False,client_store='',subject='',audio=None,project=None):
     """One paid action, one local id. Never infer authorization from a demo request."""
     if set(payload)!={'prompt','request_id','confirm_cost'} or payload.get('confirm_cost') is not True:
         raise ModelError('仅支持文字试片。请先预览并确认提交一次计费任务。')
     token=payload.get('request_id')
     if not isinstance(token,str) or not re.fullmatch('[A-Za-z0-9_-]{5,96}',token):
         raise ModelError('试片请求编号无效')
-    if type(duration)!=int or not 4<=duration<=15 or ratio not in ('16:9','9:16'):
+    if type(duration)!=int or not 4<=duration<=(90 if project else 15) or ratio not in ('16:9','9:16'):
         raise ModelError('文字试片支持 4–15 秒横屏或竖屏')
     prompt=user_text(payload['prompt'],'画面描述',800)
     if not cm_provider():
@@ -565,7 +597,7 @@ def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sou
             raise ModelError('视频接口未配置，可以先预览参数。未向平台提交。')
         if not has_media_tools():raise ModelError('缺少本地视频检查组件，未提交任务')
         job={'id':uuid.uuid4().hex,'kind':'cm_clip','owner':owner,'local':False,
-             'request':{'prompt':prompt,'request_id':token,'duration':duration,'ratio':ratio,'sound':sound,
+             'request':{'prompt':prompt,'request_id':token,'duration':duration,'ratio':ratio,'sound':sound,'audio':audio,'project':project or {},
                         'client_store':client_store,'facts':{'subject':subject or '文字视频'}},
              'status':'queued','stage':'等待提交试片','progress':0,'error':'','output':{},
              'created':time.time()}
@@ -590,7 +622,7 @@ def run_cm_clip(job):
             raise ModelError('当前没有可用的丛茂智算连接')
         previous=job.get('cm_ticket')
         setstate(job,'running','继续查询试片' if previous else '提交文字试片',10,'')
-        raw=BRIDGE.call('video',dict(prompt=job['request']['prompt'],duration=job['request']['duration'],ratio=job['request']['ratio'],
+        raw=BRIDGE.call('video',dict(prompt=soundtrack.prompt(job['request']),duration=job['request']['duration'],ratio=job['request']['ratio'],
                                      on_ticket=ticket,on_progress=progress,resume_task_id=previous,scene_sound=job['request'].get('sound',False)))
         setstate(job,stage='校验下载的视频',progress=95)
         path=file(job,'video.mp4')
@@ -609,6 +641,7 @@ def run_cm_clip(job):
             tmp.unlink(missing_ok=True)
         job['output']={'video':url(job,'video.mp4'),'reference':url(job,'reference.png'),'model_generated':True,'video_duration':length,
                        'requires_review':True,'ai_voice':False}
+        finish_sound(job)
         setstate(job,'completed','试片已下载',100)
     except JobCancelled:
         pass
@@ -624,7 +657,7 @@ def run_cm_clip(job):
 def i2v_spec():
     return cm_i2v.spec(SETTINGS.get('cm_i2v'))
 
-def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False):
+def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False,audio=None,project=None):
     if not isinstance(payload,dict) or set(payload)-{'shot_title','duration','ratio'}!={'prompt','subject','image','request_id','client_store','confirm_cost'} or payload.get('confirm_cost') is not True:
         raise ModelError('请提供商品参考图及拍摄要求，并确认本次可能计费')
     cfg=SETTINGS.get('cm_i2v') or {}
@@ -633,7 +666,7 @@ def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False):
     if 'duration' in payload or 'ratio' in payload:
         if cfg.get('model')!='doubao-seedance-2-0-260128':
             raise ModelError('当前模型不支持自定义时长和画幅')
-        if type(duration) is not int or not 4<=duration<=15 or ratio not in ('16:9','9:16','1:1','3:4'):
+        if type(duration) is not int or not 4<=duration<=(90 if project else 15) or ratio not in ('16:9','9:16','1:1','3:4'):
             raise ModelError('每段需为 4–15 秒，画幅请选择 16:9、9:16、1:1 或 3:4')
     token=payload['request_id']
     if not isinstance(token,str) or not re.fullmatch('[A-Za-z0-9_-]{5,96}',token):
@@ -672,7 +705,7 @@ def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False):
         camera='参考图主体：'+subject+'。画面要求：'+prompt+'\n保持原图主体和标识一致。字幕和价格由后期添加，不在画面上生成文字。'
         j={'id':uuid.uuid4().hex,'kind':'cm_i2v','owner':owner,'local':False,'protocol_hash':cm_i2v.fingerprint(cfg),
            'request':{'request_id':token,'facts':{'subject':subject},'prompt':camera,'source_image':normalized,'source_images':refs,'input_hash':digest,
-                      'client_store':branch,'shot_title':title,'camera_note':prompt,'sound':sound,'duration':duration,'ratio':ratio,'resolution':cfg['resolution']},
+                      'client_store':branch,'shot_title':title,'camera_note':prompt,'sound':sound,'audio':audio,'project':project or {},'duration':duration,'ratio':ratio,'resolution':cfg['resolution']},
            'status':'queued','stage':'等待提交图生视频','progress':0,'error':'','output':{},'created':time.time()}
         with reserve(False) if reserve else nullcontext():checkpoint(j)
         JOBS[j['id']]=j
@@ -727,7 +760,7 @@ def run_cm_i2v(job):
             ref=Image.open(io.BytesIO(data_parts(r['source_image'])[1]))
             ref_bytes=io.BytesIO();ref.convert('RGB').save(ref_bytes,format='PNG')
             write(job,'reference.png',ref_bytes.getvalue())
-        raw=cm_i2v.make(cfg,{'prompt':r['prompt'],'references':r.get('source_images'),'reference_data_url':r.get('source_image','')},
+        raw=cm_i2v.make(cfg,{'prompt':soundtrack.prompt(r),'references':r.get('source_images'),'reference_data_url':r.get('source_image','')},
                        before,ticket,progress,job.get('cm_ticket'),upstream_status)
         setstate(job,stage='下载并检查成片',progress=95)
         path=file(job,'video.mp4');path.parent.mkdir(parents=True,exist_ok=True)
@@ -746,6 +779,7 @@ def run_cm_i2v(job):
         finally:tmp.unlink(missing_ok=True)
         job['output']={'video':url(job,'video.mp4'),'reference':url(job,'reference.png'),'model_generated':True,'video_duration':length,'width':video['width'],
                        'height':video['height'],'requires_review':True,'review_flags':review_frames(path,ref_path)}
+        finish_sound(job)
         setstate(job,'completed','图生视频已下载，待商家对照原图核验',100)
     except JobCancelled:pass
     except cm_i2v.PollingPaused:
@@ -791,7 +825,7 @@ def snapshot(j):
     with LOCK:
         data={k:deepcopy(j[k]) for k in ('id','status','stage','progress','error','output')}
         if j.get('kind') in ('cm_clip','cm_i2v'):
-            data.update(kind=j['kind'],request_id=j['request']['request_id'],can_resume=cm_can_resume(j))
+            data.update(project=j['request'].get('project',{}),completed_parts=j.get('completed_parts',0),kind=j['kind'],request_id=j['request']['request_id'],can_resume=cm_can_resume(j))
             if j['kind']=='cm_i2v':data.update(shot_title=j['request'].get('shot_title'),camera_note=j['request'].get('camera_note'),client_store=j['request'].get('client_store'),subject=j['request'].get('facts',{}).get('subject'),created=j['created'])
         return data
 

@@ -1,7 +1,7 @@
 import base64
 import io
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 from PIL import Image
 import consultation
 
@@ -35,6 +35,9 @@ class LanSuggestions(unittest.TestCase):
 
 class LanDirectorContract(unittest.TestCase):
     def setUp(self):
+        offline=patch('deepseek_text.enabled',return_value=False)
+        offline.start()
+        self.addCleanup(offline.stop)
         from lan_codex import LanCodex
         self.base = Mock(models={})
         self.bridge = LanCodex(self.base)

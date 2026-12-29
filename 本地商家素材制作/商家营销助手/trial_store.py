@@ -147,6 +147,11 @@ CREATE TABLE IF NOT EXISTS trial_consents (
     accepted INTEGER NOT NULL,
     PRIMARY KEY(uid,policy)
 );
+CREATE TABLE IF NOT EXISTS merchant_history_store (
+ uid TEXT NOT NULL, kind TEXT NOT NULL, item TEXT NOT NULL, branch TEXT NOT NULL,
+ PRIMARY KEY(uid,kind,item),
+ FOREIGN KEY(uid,kind,item) REFERENCES merchant_history(uid,kind,item) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS merchant_history (
  uid TEXT NOT NULL REFERENCES trial_users(id), kind TEXT NOT NULL, item TEXT NOT NULL,
  title TEXT NOT NULL, updated INTEGER NOT NULL, content BLOB NOT NULL, refs BLOB,
@@ -485,7 +490,7 @@ class TrialStore:
             db.execute('INSERT OR REPLACE INTO trial_workspaces VALUES (?,?,?)', (uid, version + 1, raw))
             return {'version': version + 1, 'data': data}
 
-    def history_save(self,uid,kind,item,title,content,refs=None):
+    def history_save(self,uid,kind,item,title,content,refs=None,branch=None):
         if not isinstance(item,str) or not re.fullmatch('[a-zA-Z0-9_-]{8,80}',item):
             raise TrialError('记录编号错误')
         with self._db(write=True) as db:
@@ -496,11 +501,14 @@ class TrialStore:
                 refs=coalesce(excluded.refs,merchant_history.refs)''',
                 (uid,kind,item,title[:140],int(time.time()*1000),content,refs))
 
+            if branch is not None:
+                db.execute('INSERT OR REPLACE INTO merchant_history_store VALUES(?,?,?,?)',(uid,kind,item,str(branch)[:64]))
+
     def history(self,uid,kind,item):
         with self._db() as db:
             self._require(db,uid)
             if not item:
-                return [dict(row) for row in db.execute('SELECT item,title,updated FROM merchant_history WHERE uid=? AND kind=? ORDER BY updated DESC',(uid,kind))]
+                return [dict(row) for row in db.execute('SELECT item,title,updated,branch FROM merchant_history LEFT JOIN merchant_history_store USING(uid,kind,item) WHERE uid=? AND kind=? ORDER BY updated DESC',(uid,kind))]
             row=db.execute('SELECT content,refs FROM merchant_history WHERE uid=? AND kind=? AND item=?',(uid,kind,item)).fetchone()
             if not row:
                 raise TrialError('未找到记录',404)

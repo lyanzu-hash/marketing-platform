@@ -6,6 +6,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import soundtrack
+import video_series
 import runtime
 import video_key
 
@@ -13,7 +15,7 @@ OWNER='local-personal-video'
 MODEL='doubao-seedance-2-0-260128'
 KEY='MARKETING_VIDEO_KEY'
 BUSY=('queued','running','cancelling')
-ACTIONS=('info','history','submit','status','resume','download')
+ACTIONS=('info','history','submit','status','resume','download','soundtrack')
 
 # CMRouter /api/pricing (Seedance, no video input) and /api/status.
 # Five-second reference tokens, USD per million tokens, CNY per USD.
@@ -97,14 +99,19 @@ class VideoOrders:
     def summary(self,j):
         snap=self.app.snapshot(j)
         r=j['request']
-        return {**{k:snap[k] for k in ('request_id','status','stage','progress','can_resume','error')},
+        return {**{k:snap[k] for k in ('request_id','status','stage','progress','can_resume','error','project','completed_parts')},
                 'subject':r.get('facts',{}).get('subject','文字视频'),'seconds':r['duration'],
+                'sound_notice':j.get('output',{}).get('sound_notice',''),
+                'has_soundtrack':j.get('output',{}).get('has_soundtrack',False),
                 'ratio':r['ratio'],'created':j['created'],'has_video':bool(j.get('output',{}).get('model_generated'))}
 
     def dispatch(self,action,data):
         if not isinstance(data,dict):
             raise ValueError('请求格式错误')
         try:
+            if action=='soundtrack':
+                if not self.allowed:raise ValueError('声音服务已停用')
+                return soundtrack.action(self.app,OWNER,data)
             with self.app.LOCK:
                 return self.handle(action,data)
         except self.app.ModelError as e:
@@ -123,7 +130,7 @@ class VideoOrders:
                 out=row['output']
                 row['has_video']=bool(out.get('model_generated'))
                 row['has_soundtrack']=row['has_video'] and a.file(row,'soundtrack.mp4').is_file()
-                row['output']={k:out[k] for k in ('video_duration','review_flags') if k in out}
+                row['output']={k:out[k] for k in ('video_duration','review_flags','sound_plan','sound_notice','native_audio','mix_audio') if k in out}
                 if row.get('client_store')=='personal':
                     row['client_store']=''
             result['matched']=any(j['request']['request_id']==data.get('pending') for j in jobs)
@@ -138,16 +145,18 @@ class VideoOrders:
                 raise ValueError('请确认本次计费')
             if job:return self.summary(job)
             if busy:raise ValueError('已有视频正在生成，请先查看该任务')
+            project=video_series.project(data)
             duration,ratio,refs=data.get('duration'),data.get('ratio'),data.get('refs')
-            if type(duration)!=int or not 4<=duration<=15 or ratio not in ('16:9','9:16','1:1','3:4'):
+            if type(duration)!=int or not 4<=duration<=(90 if project else 15) or ratio not in ('16:9','9:16','1:1','3:4'):
                 raise ValueError('请核对 4–15 秒时长和画幅')
             if not isinstance(refs,list) or len(refs)>3:raise ValueError('最多 3 张参考图')
             cap=self.info()
             if not cap['configured']:raise ValueError(cap['reason'])
             prompt=a.user_text(data.get('prompt'),'提示词',4096)
-            sound=data.get('sound',False)
+            audio=soundtrack.native(data.get('audio'),duration)
+            sound=soundtrack.requested(audio) if audio else data.get('sound',False)
             if type(sound)!=bool:raise ValueError('声音选项无效')
-            if sound:
+            if sound and not audio:
                 prompt+='\n仅生成与画面动作同步的自然现场环境声和动作音效，不要音乐、说话、配音或旁白。'
             store=data.get('client_store','personal')
             if not isinstance(store,str) or not re.fullmatch(r'personal|[0-9]{1,20}',store):
@@ -158,11 +167,11 @@ class VideoOrders:
                 if len(refs)>cap['max_images']:raise ValueError('当前接口仅核实了单张参考图，未拆单')
                 payload=dict(common,image=refs if len(refs)>1 else refs[0],subject=data.get('subject'),
                              duration=duration,ratio=ratio,client_store=store,shot_title='完整视频')
-                job=a.create_cm_i2v(payload,owner=OWNER,sound=sound)
+                job=a.create_cm_i2v(payload,owner=OWNER,sound=sound,audio=audio,project=project)
             else:
                 if not cap['text']:raise ValueError('文字视频尚未配置')
                 if ratio not in ('16:9','9:16'):raise ValueError('文字视频支持横屏和竖屏')
-                job=a.create_cm_clip(common,owner=OWNER,duration=duration,ratio=ratio,sound=sound,
+                job=a.create_cm_clip(common,owner=OWNER,duration=duration,ratio=ratio,sound=sound,audio=audio,project=project,
                                      client_store=store,subject=a.user_text(data.get('subject') or '文字视频','主题',80))
             return self.summary(job)
         if job is None:raise ValueError('没有找到本机回执，请查看任务记录，不要重复提交。')
@@ -177,7 +186,7 @@ class VideoOrders:
         if action=='resume':
             if busy or not self.enabled or not a.cm_can_resume(job):
                 raise ValueError('当前无法续查，请核对原任务')
-            # run_cm_* only performs GET for a ticket-bearing job.
+            # A continued series polls its existing ticket before any remaining approved segments.
             with closing(sqlite3.connect(a.DB)) as db:
                 row=db.execute('SELECT data FROM job_inputs WHERE id=?',(job['id'],)).fetchone()
             if not row:raise ValueError('缺少原任务记录')

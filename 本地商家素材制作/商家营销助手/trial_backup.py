@@ -35,7 +35,7 @@ _TABLES = {
 # storyboard shots. Do not archive temporary cuts, logs or provider settings.
 _MEDIA = re.compile(
     r'generated/[0-9a-f]{32}/(?:image_[0-9]+\.png|poster\.png|video_cover\.png|'
-    r'video\.mp4|audio\.wav|voice\.wav|subtitles\.srt|raw_video\.bin|'
+    r'video\.mp4|soundtrack\.mp4|reference\.png|part[0-5]\.mp4|audio\.wav|voice\.wav|subtitles\.srt|raw_video\.bin|'
     r'shots/[0-9a-f]{64}\.(?:mp4|wav|txt))'
 )
 
@@ -89,6 +89,10 @@ def _check_and_revoke(path):
             tables = {**tables, 'trial_consents': 'uid policy accepted'}
         if path.name == _ACCOUNTS and any(name == 'trial_editor_workspaces' for _, name, _ in schema):
             tables = {**tables, 'trial_editor_workspaces': 'uid version updated snapshot'}
+        if path.name == _ACCOUNTS and any(name == 'merchant_history' for _, name, _ in schema):
+            tables = {**tables, 'merchant_history':'uid kind item title updated content refs'}
+        if path.name == _ACCOUNTS and any(name == 'merchant_history_store' for _, name, _ in schema):
+            tables = {**tables, 'merchant_history_store':'uid kind item branch'}
         if path.name == _ACCOUNTS and any(name == 'material_batches' for _, name, _ in schema):
             tables = {**tables, 'material_batches': 'owner local_id upstream_id created'}
         if (any(kind != 'table' or not sql or not sql.upper().startswith('CREATE TABLE')

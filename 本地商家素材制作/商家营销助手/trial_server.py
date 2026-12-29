@@ -245,6 +245,23 @@ def pilot_handler(app,db,public,ai_enabled):
             if path=='/api/consultation':
                 self.consultation(post,token,claimed)
                 return False
+            if path=='/api/video-soundtrack':
+                import soundtrack
+                if not post or claimed!=self.owner or not ai_enabled or not user['ai_limit']:
+                    raise TrialError('请核对配音权限',403)
+                try:
+                    result=soundtrack.action(app,self.owner,self.json_body(8192))
+                except ValueError as exc:
+                    raise TrialError(str(exc)) from None
+                if isinstance(result,bytes):
+                    self.send_response(200)
+                    self.send_header('Content-Type','audio/wav')
+                    self.send_header('Cache-Control','no-store')
+                    self.send_header('Content-Length',str(len(result)))
+                    self.end_headers()
+                    self.wfile.write(result)
+                else:self.json(result)
+                return False
             if path=='/api/video-remix':
                 self.video_remix(post,token,claimed)
                 return False
@@ -276,18 +293,26 @@ def pilot_handler(app,db,public,ai_enabled):
                     if getattr(self.server,'stopping',False):raise TrialError('服务正在退出',503)
                     photo=path=='/api/cm-i2v'
                     data=self.json_body(62*MIB if photo else 16384)
+                    import soundtrack
+                    import video_series
+                    try:
+                        audio=soundtrack.native(data.pop('audio',None),data.get('duration'))
+                        project=video_series.project(data)
+                        data.pop('project',None)
+                    except ValueError as exc:raise TrialError(str(exc)) from None
                     sound=data.pop('sound',False)
+                    if audio:sound=soundtrack.requested(audio)
                     if type(sound)!=bool:raise TrialError('声音选项无效')
-                    if sound and isinstance(data.get('prompt'),str) and data['prompt'].strip():
+                    if sound and not audio and isinstance(data.get('prompt'),str) and data['prompt'].strip():
                         data['prompt']+='\n仅保留自然环境与动作音效，不要音乐、人声、旁白。'
                     try:
                         if photo:
-                            job=app.create_cm_i2v(data,self.owner,self.reserve,sound=sound)
+                            job=app.create_cm_i2v(data,self.owner,self.reserve,sound=sound,audio=audio,project=project)
                         else:
                             subject=app.user_text(data.pop('subject',None),'商品名称',48)
                             branch=app.user_text(data.pop('client_store',None),'门店编号',50)
                             job=app.create_cm_clip(data,self.owner,self.reserve,duration=data.pop('duration',None),
-                                ratio=data.pop('ratio',None),sound=sound,client_store=branch,subject=subject)
+                                ratio=data.pop('ratio',None),sound=sound,client_store=branch,subject=subject,audio=audio,project=project)
                     except app.ModelError as exc:
                         raise TrialError(str(exc)) from None
                     self.json(app.snapshot(job),202)
@@ -326,7 +351,7 @@ def pilot_handler(app,db,public,ai_enabled):
                 if action=='edit' and payload.get('purpose')=='video_reference' and isinstance(result,tuple):
                     import uuid
                     title=str(payload.get('store',''))+' · '+(payload.get('requirements') or payload.get('visual') or '商品精修')
-                    db.history_save(self.owner,'photo',uuid.uuid4().hex,title,result[0])
+                    db.history_save(self.owner,'photo',uuid.uuid4().hex,title,result[0],branch=payload.get('branchId'))
                 user=db.session(token)
                 if not user or user['id']!=self.owner:
                     raise TrialError('登录状态已变化，请重新登录',401)
@@ -369,6 +394,7 @@ def pilot_handler(app,db,public,ai_enabled):
 
         def consultation(self,post,token,claimed):
             import consultation
+            import deepseek_text as ds
             reason=''
             if not ai_enabled or not self.user['ai_limit']:
                 reason='此账号暂未启用在线对话理解。'
@@ -384,7 +410,7 @@ def pilot_handler(app,db,public,ai_enabled):
                 raise TrialError(reason,403)
             guided=hasattr(app.BRIDGE,'guide')
             payload=self.json_body(4*MIB if guided else consultation.MAX_BODY)
-            if not self.server.consultations.acquire(blocking=False):
+            if not self.server.consultations.acquire(timeout=10):
                 raise TrialError('在线助手正忙，请稍后再试',503)
             try:
                 if guided and payload.get('director') is True:
@@ -404,6 +430,8 @@ def pilot_handler(app,db,public,ai_enabled):
                         return emit(result=result)
                     except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
                         return
+                    except ds.TextError as exc:
+                        return emit(error=str(exc))
                     except Exception:
                         return emit(error='这次没收到完整建议，已保留原方案，请重试。')
                 if guided and payload.get('homeAdvice') is True:
@@ -490,10 +518,11 @@ def pilot_handler(app,db,public,ai_enabled):
             self.send_page(html.replace('</head>',tag+'</head>',1).encode())
 
         def workspace_page(self, path):
+            import deepseek_text as ds
             latest = all((runtime.LATEST_DEMO_DIR / name).is_file()
                          for name in set(runtime.LATEST_DEMO_PAGES.values()))
-            encoded = json.dumps(dict(self.user, latest_demo=latest,
-                                      lan_codex=bool(self.user['ai_limit'] and getattr(app.BRIDGE,'executable',None)),
+            encoded = json.dumps(dict(self.user, latest_demo=latest, deepseek_text=ds.enabled(),
+                                      lan_codex=bool(self.user['ai_limit'] and (getattr(app.BRIDGE,'executable',None) or (ds.enabled() and hasattr(app.BRIDGE,'guide')))),
                                       online_materials=bool(ai_enabled and self.user['ai_limit'])),
                                  ensure_ascii=True).replace('<', '\\u003c')
             account = ('<link rel="stylesheet" href="/trial.css"><script>window.TRIAL_USER=' +
@@ -548,7 +577,7 @@ def pilot_handler(app,db,public,ai_enabled):
                     refs=body.get('refs')
                     if not isinstance(chat,dict) or not isinstance(chat.get('messages'),list) or (refs is not None and not isinstance(refs,list)):
                         raise TrialError('记录格式错误')
-                    db.history_save(uid,'chat',item,str(body.get('title','')),json.dumps(chat,ensure_ascii=False).encode(),None if refs is None else json.dumps(refs).encode())
+                    db.history_save(uid,'chat',item,str(body.get('title','')),json.dumps(chat,ensure_ascii=False).encode(),None if refs is None else json.dumps(refs).encode(),branch=body.get('branch'))
                     return self.json({'ok':True})
                 kind=body.get('kind')
                 if kind not in ('photo','chat'):
@@ -695,6 +724,7 @@ def build_service(data, port=8767, public='', bind='127.0.0.1', ai_enabled=False
         app.cm_i2v.STOP.clear()
         for job in app.JOBS.values():
             if (job.get('kind')=='cm_i2v' and job.get('cm_ticket') and job.get('polling_wait')
+                and len(job['request'].get('project',{}).get('parts',[]))<=1
                     and not job.get('cm_terminal') and job['status'] in ('queued','failed')):
                 with sqlite3.connect(app.DB) as connection:
                     row=connection.execute('SELECT data FROM job_inputs WHERE id=?',(job['id'],)).fetchone()
