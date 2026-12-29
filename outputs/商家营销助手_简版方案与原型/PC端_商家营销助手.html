@@ -1542,6 +1542,41 @@ main > .grid:has(.viewfinder) :is(input,textarea,summary,button) {scroll-margin-
 .material-page .library-clip [aria-pressed=true]{color:#1257b8;background:#e7f1ff}
 .material-next-step{display:grid;gap:4px;padding:9px 11px;border-radius:10px;background:#eef5ff;color:#1c497d;font-size:13px}
 .material-next-step span{color:#4c6787}
+
+#personal-image{box-sizing:border-box;width:min(490px,94vw);max-height:91dvh;padding:0;border:0;border-radius:20px;overflow:auto;color:#153256;background:#fff;box-shadow:0 20px 70px #0a244933}
+#personal-image::backdrop{background:#122b4b82;backdrop-filter:blur(3px)}
+#personal-image [hidden]{display:none!important}
+#personal-image header,#personal-image .pi-actions{display:flex;align-items:center;gap:10px}
+#personal-image header{padding:18px 22px 14px}
+#personal-image header>span,#personal-image [data-close]{display:grid;place-items:center;width:34px;height:34px;min-height:34px;border-radius:11px;padding:0}
+#personal-image header>span{background:linear-gradient(145deg,#62acff,#1167ed);color:#fff}
+#personal-image [data-close]{background:#f0f5fb;color:#37577c;border:0}
+#personal-image svg{width:19px;height:19px}
+#personal-image h2{margin:0;font-size:20px;flex:1}
+#personal-image .pi-body{padding:0 22px 20px}
+#personal-image textarea{display:block;box-sizing:border-box;width:100%;border:1px solid #ccdef5;line-height:1.65;background:#f8fbff;padding:11px 13px;font-size:16px;resize:vertical;margin:8px 0 15px;border-radius:12px}
+#personal-image textarea:focus{outline:2px solid #b4d4ff}
+#personal-image fieldset{margin:0;padding:0;border:0;min-width:0}
+#personal-image legend,#personal-image label[for]{font-size:14px;font-weight:600;padding:0}
+#personal-image .pi-sizes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+#personal-image .pi-sizes label{display:flex;gap:7px;flex-direction:column;align-items:center;justify-content:end;position:relative;height:68px;box-sizing:border-box;background:white;border:1px solid #d6e3f5;color:#516985;border-radius:11px;font-size:13px;cursor:pointer;padding-bottom:8px;margin:0}
+#personal-image .pi-sizes span{width:24px;max-height:24px;border:1.6px solid;border-radius:3px;box-sizing:border-box}
+#personal-image .pi-sizes input{position:absolute;opacity:0;width:100%;height:100%;margin:0;inset:0;cursor:pointer}
+#personal-image .pi-sizes label:has(:checked){border-color:#2e78f4;color:#1463e7;background:#edf5ff}
+#personal-image .pi-sizes label:has(:focus-visible){outline:2px solid #579aff}
+#personal-image p{font-size:13px;color:#536d8f;line-height:1.65;margin:14px 0}
+#personal-image [data-dim]{margin:6px 0;color:#6882a0}
+#personal-image p.pi-error{color:#a34716}
+#personal-image .pi-busy{background:#f2f7ff;padding:24px 14px;text-align:center;border-radius:12px}
+#personal-image .pi-busy:before{content:"";display:block;margin:0 auto 14px;width:23px;height:23px;border:3px solid #cce1ff;border-top-color:#206add;border-radius:50%;animation:pi-spin .9s linear infinite}
+@keyframes pi-spin{to{transform:rotate(360deg)}}
+#personal-image .pi-preview img{display:block;object-fit:contain;width:100%;max-height:49dvh;border-radius:12px;background:#f1f5fa}
+#personal-image .pi-actions>*{flex:1;min-height:44px;white-space:nowrap;padding-inline:6px;margin:0}
+#personal-image [data-submit]{width:100%}
+@media(max-width:480px){#personal-image .pi-body{padding:0 14px 16px}#personal-image header{padding:14px}#personal-image .pi-actions{gap:6px}#personal-image .pi-actions>*{font-size:13px}}
+.material-page .material-actions [data-act="libraryImage"]{gap:6px;color:#175dd6;background:#eff6ff;border:1px solid #abcaff}
+@media(max-width:800px){.material-page .material-actions [data-act="libraryImage"]{width:100%}}
+@media(min-width:1051px){.material-page .material-actions:has([data-act="libraryImage"]){grid-template-columns:minmax(0,1fr) repeat(4,auto)}}
 </style>
 <style id="clerk-cutout-layout">
 #patternBox .pt-photo:has(img.pt-clerk)>img:first-child{width:100%;object-position:40% 50%}
@@ -5546,6 +5581,164 @@ document.addEventListener('click',event=>{
 });
 /* END STORE MANAGEMENT */
 /* BEGIN MATERIAL BROWSER */
+// Personal image orders use the same server-managed account as LAN image creation.
+// Keep only the pending receipt on disk. Recovery must never submit a new order.
+const personalImage=(()=>{
+  const meta=()=>document.querySelector('meta[name="live-director"]');
+  const enabled=()=>meta()?.dataset.imageGeneration==='yes';
+  const prefix='merchant-pending-image:';
+  const jobs=new Map();
+  const sizes={'1:1':'1024x1024','16:9':'2048x1152','9:16':'1152x2048','3:4':'1200x1600','4:3':'1600x1200'};
+  const asset=job=>media.findIndex(m=>m.branch===job.branch&&m.file?.name?.startsWith('AI-'+job.request+'.'));
+  function pending(branch){
+    try{return localStorage.getItem(prefix+branch)}catch{return null}
+  }
+  function clear(job){
+    if(pending(job.branch)===job.request)localStorage.removeItem(prefix+job.branch);
+  }
+  function get(branch){
+    if(!jobs.has(branch))jobs.set(branch,{branch,request:pending(branch),prompt:'',ratio:'',index:-1});
+    return jobs.get(branch);
+  }
+  async function load(job,submit=false){
+    if(job.busy||!job.request)return;
+    const {branch,request}=job;
+    job.busy=true;job.error='';job.refresh?.();
+    try{
+      let index=asset(job);
+      if(index<0){
+        const body={store:String(branch),request_id:request};
+        if(submit)Object.assign(body,{confirmed:true,prompt:job.prompt,size:sizes[job.ratio]});
+        else body.download=true;
+        const send=()=>fetch('/api/generate-image',{method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/json','X-Chat-Token':meta().content},
+          body:JSON.stringify(body),signal:AbortSignal.timeout(submit?330000:30000)});
+        let res=await send();
+        // A page reload may race the original POST. Poll the local receipt only.
+        for(let i=0;body.download&&res.status===409&&i<60;i++){
+          await new Promise(resolve=>setTimeout(resolve,5000));
+          if(pending(branch)!==request)break;
+          res=await send();
+        }
+        if(!res.ok){
+          const result=await res.json().catch(()=>({}));
+          if([400,404,410,413,422,429].includes(res.status)||result.rejected){
+            clear(job);job.request=null;
+          }
+          throw Error(result.error||'暂时无法获取图片。');
+        }
+        const blob=await res.blob();
+        const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[blob.type];
+        if(!ext||!blob.size)throw Error('返回的图片格式不正确。');
+        const name='AI-'+request+'.'+ext;
+        const label='AI 生图'+(job.prompt?' · '+job.prompt.slice(0,36):'');
+        index=await readShopAsset(new File([blob],name,{type:blob.type}),label,branch);
+      }
+      job.index=index;
+      localWorkspace.schedule();
+      if(await localWorkspace.flush())clear(job);
+      else job.error='仅本次打开可用，请先下载图片，再刷新重试保存。';
+      if(page==='materials'&&activeStoreId===branch)render(false);
+      if(!job.refresh&&activeStoreId===branch)toast(job.error||'图片已存入本店素材库');
+    }catch(e){
+      job.error=e.name==='TimeoutError'||e.name==='TypeError'?'连接中断，请查询原任务。':e.message;
+      if(!job.refresh&&activeStoreId===branch)toast('请打开「AI 生图」查看任务状态');
+    }finally{
+      job.busy=false;job.refresh?.();
+    }
+  }
+  function resume(){
+    if(!meta())return;
+    for(const {id} of storeOptions()){
+      if(pending(id))load(get(id));
+    }
+  }
+  function use(selection){
+    const ids=[].concat(selection);
+    if(ids.some(id=>!media[id]||media[id].branch!==activeStoreId||media[id].original>=0))return toast('请切换回原门店');
+    localWorkspace.remember(videoConsultations.get('proposal:'+activeStoreId));
+    p0Workflow.open(storeCreativePreferences.channel||'mt','',ids);
+  }
+  function open(onUse=use,ratio='1:1'){
+    if(!meta()||document.getElementById('personal-image'))return;
+    const branch=activeStoreId,job=get(branch);
+    if(!job.ratio)job.ratio=Object.hasOwn(sizes,ratio)?ratio:'1:1';
+    const box=document.createElement('dialog');
+    box.id='personal-image';box.setAttribute('aria-labelledby','pi-title');
+    box.innerHTML=`<header><span>${I('spark')}</span><h2 id="pi-title">AI 生图</h2><button type="button" aria-label="关闭" data-close>${I('close')}</button></header>
+      <div class="pi-body">
+        <div data-fields>
+          <label for="pi-words">画面描述</label>
+          <textarea id="pi-words" rows="5" maxlength="1200" placeholder="描述商品、场景和光线。例如，一盒新鲜草莓摆在浅色木桌上，晨光从左侧照进来，果实上带着水珠。"></textarea>
+          <fieldset><legend>图片比例</legend><div class="pi-sizes">${Object.keys(sizes).map(r=>`<label><input type="radio" name="pi-ratio" value="${r}"><span style="width:${r==='9:16'?13.5:r==='3:4'?18:24}px;aspect-ratio:${r.replace(':','/')}"></span>${r}</label>`).join('')}</div></fieldset>
+          <p data-dim></p>
+        </div>
+        <div class="pi-preview" hidden><img alt="AI 生成的图片"></div>
+        <p role="status" aria-live="polite"></p>
+        <div class="pi-actions">
+          <button class="btn" data-new>重新描述</button>
+          <a class="btn" download>下载图片</a>
+          <button class="primary" data-use>用于视频</button>
+          <button class="primary" data-query>查询原任务</button>
+          <button class="primary" data-submit>确认付费生成 1 张</button>
+        </div>
+      </div>`;
+    const find=q=>box.querySelector(q),words=find('textarea'),submit=find('[data-submit]'),status=find('[role=status]');
+    const refresh=()=>{
+      const done=job.index>=0&&!job.busy,waiting=!done&&!!job.request,form=!waiting&&!done;
+      find('[data-fields]').hidden=!form;
+      find('.pi-preview').hidden=!done;
+      find('[data-query]').hidden=!waiting||job.busy;
+      find('[data-new]').hidden=form||job.busy;
+      find('a').hidden=find('[data-use]').hidden=!done;
+      submit.hidden=!form;
+      submit.disabled=!enabled()||!words.value.trim();
+      status.classList.toggle('pi-busy',!!job.busy);
+      status.classList.toggle('pi-error',!!job.error);
+      if(done){
+        const m=media[job.index];
+        find('img').src=find('a').href=m.src;
+        find('a').download=m.file.name;
+        status.textContent=job.error||'已保存到「'+shop+'」素材库。用于视频时会分析这张图，生成视频前另行确认。';
+      }else if(job.busy)status.textContent='正在获取图片，关闭窗口不会取消任务。';
+      else if(waiting)status.textContent=job.error+' 查询不会再次扣费。';
+      else status.textContent=job.error||(!enabled()?'图片工作台账号尚未就绪，请检查配置。':'使用图片工作台额度，费用以平台结算为准。生成后自动保存到本店素材库。');
+    };
+    job.refresh=refresh;
+    words.value=job.prompt;
+    words.oninput=()=>{job.prompt=words.value;job.error='';refresh()};
+    const dimensions=()=>{find('[data-dim]').textContent=sizes[job.ratio].replace('x',' × ')+' 像素'};
+    for(const input of box.querySelectorAll('[name=pi-ratio]')){
+      input.checked=input.value===job.ratio;
+      input.onchange=()=>{job.ratio=input.value;dimensions()};
+    }
+    find('[data-close]').onclick=()=>box.close();
+    box.onclose=()=>{if(job.refresh===refresh)delete job.refresh;box.remove()};
+    find('[data-use]').onclick=()=>{
+      if(branch!==activeStoreId)return box.close();
+      box.close();onUse(job.index);
+    };
+    find('[data-new]').onclick=()=>{
+      if(pending(branch)&&!confirm('上次图片尚未保存。放弃查询不会撤销已提交的任务，新生成的图片将单独计费。继续吗？'))return;
+      clear(job);job.index=-1;job.request=null;job.error='';refresh();words.focus();
+    };
+    find('[data-query]').onclick=()=>load(job);
+    submit.onclick=()=>{
+      if(job.busy||!enabled()||branch!==activeStoreId||!words.value.trim()||job.request)return;
+      job.prompt=words.value.trim();
+      try{
+        const prior=pending(branch);
+        if(prior){job.request=prior;return load(job)}
+        const id=crypto.randomUUID();
+        localStorage.setItem(prefix+branch,id);
+        job.request=id;
+      }catch{status.textContent='无法保存任务编号，请允许浏览器本地存储后重试。';return}
+      load(job,true);
+    };
+    dimensions();refresh();document.body.append(box);box.showModal();
+  }
+  return {open,use,resume,available:()=>!!meta(),isGenerated:m=>!!meta()&&!m.video&&m.guideLabel?.startsWith('AI 生图')&&m.file?.name?.startsWith('AI-')};
+})();
 const materialBrowser=(()=>{
   const byStore=new Map();
   const current=()=>{
@@ -5562,12 +5755,12 @@ const materialBrowser=(()=>{
       (state.query?'没有找到匹配的素材':'暂无此类素材')+'</strong><p>'+
       (state.query?'可以换个关键词，或清空搜索。':'上传照片或视频后，可以在制作短片时反复选用。')+'</p></div>';
     return clips.map(({m,i})=>{
-      const selected=state.picks.includes(i);
+      const selected=state.picks.includes(i),generated=personalImage.isGenerated(m);
       return '<div class="entry library-clip">'+
         '<button type="button" class="clip-preview" data-act="viewOriginal:'+i+'" aria-label="查看原片 '+esc(clipName(m))+'">'+
         '<img class="thumb" src="'+m.poster+'" alt="">'+(m.video?I('play'):'')+'</button>'+
-        '<div class="grow"><small>'+mediaLabel(m)+'</small></div>'+
-        B('libraryPick:'+i,state.choosing?(selected?'已选 '+(state.picks.indexOf(i)+1):'选这份'):'用来制作',selected?'check':'','btn tiny',
+        '<div class="grow"><small>'+(generated?'AI 生图 · ':'')+mediaLabel(m)+'</small></div>'+
+        B('libraryPick:'+i,state.choosing?(selected?'已选 '+(state.picks.indexOf(i)+1):'选这份'):generated?'用于视频':'用来制作',selected?'check':'','btn tiny',
           state.choosing?'aria-pressed="'+selected+'"':'')+'</div>';
     }).join('');
   }
@@ -5577,6 +5770,7 @@ const materialBrowser=(()=>{
     return '<div class="material-page"><h1>门店素材库</h1><p class="material-subtitle">'+esc(shop)+' · '+(all.length-videos)+' 张照片 / '+videos+' 段视频</p>'+
       '<section class="material-actions"><h2>本店创作素材</h2><p>留存商品照片、服务过程和门店场景，创作时直接选用。</p>'+
       B('originAlbum','上传照片或视频','plus','primary wide')+
+      (personalImage.available()?B('libraryImage','AI 生图','spark','btn wide'):'')+
       (state.choosing?B('libraryCreate','用已选素材开始'+(state.picks.length?' · '+state.picks.length+' 份':''),'next','btn wide',state.picks.length?'':'disabled')+
       B('libraryChoose','取消选择','','link'):B('libraryChoose','选择素材制作','','btn wide',all.length?'':'disabled'))+'</section>'+
       '<div class="material-filters" role="group" aria-label="素材类型">'+filters.map(([value,label])=>
@@ -5591,6 +5785,7 @@ const materialBrowser=(()=>{
     current().choosing=false;
     current().picks=[];
     modal.close();
+    if(ids.some(id=>personalImage.isGenerated(media[id]))&&!ids.some(id=>media[id].video))return personalImage.use(ids);
     startVideoChat('',method,ids);
   }
   document.addEventListener('change',event=>{
@@ -5608,6 +5803,7 @@ const materialBrowser=(()=>{
     const [action,value]=(button?.dataset.act||'').split(':');
     if(page!=='materials'||!action.startsWith('library')||button.disabled)return;
     const state=current();
+    if(action==='libraryImage')return personalImage.open();
     if(action==='libraryType'){state.kind=value;render();return}
     if(action==='libraryChoose'){state.choosing=!state.choosing;state.picks=[];render();return}
     if(action==='libraryCreate'){if(state.picks.length)create(state.picks);return}
@@ -9200,7 +9396,7 @@ const director=(()=>{
      (petContext(q)?'可标注「商品正面」「背标细节」「宠物使用场景」。':'可标注「商品外观」「细节特写」「使用场景」。')+'</small>':'')+
     (ids.some(id=>media[id].video)&&d.videoNote?'<small>'+esc(d.videoNote)+'</small>':'')+
      uploads+
-    '<div class="cr-options">'+(ids.length?'':btn('add',lan?'＋ 添加素材':'＋ 参考图'))+btn('lib','本店素材库')+(lan?btn('settings','生成设置'):'')+(ids.length&&lan&&!smart?btn('codex-read',window.TRIAL_USER?.deepseek_text?'用 DeepSeek 分析参考图':'用 Codex 分析参考图'):'')+(ids.length||smart&&d.refsChanged?smart?btn('analyze',d.refsChanged?'按新图调整提示词':'分析参考图'):'<small>共同参考 · 只生成一条视频</small>':'')+'</div><input hidden type="file" multiple accept="image/*'+(lan||preview?',video/*':'')+'" ><div class="cr-library"></div>'+
+    '<div class="cr-options">'+(ids.length?'':btn('add',lan?'＋ 添加素材':'＋ 参考图'))+btn('lib','本店素材库')+(preview?btn('generate-image','AI 生图'):'')+(lan?btn('settings','生成设置'):'')+(ids.length&&lan&&!smart?btn('codex-read',window.TRIAL_USER?.deepseek_text?'用 DeepSeek 分析参考图':'用 Codex 分析参考图'):'')+(ids.length||smart&&d.refsChanged?smart?btn('analyze',d.refsChanged?'按新图调整提示词':'分析参考图'):'<small>共同参考 · 只生成一条视频</small>':'')+'</div><input hidden type="file" multiple accept="image/*'+(lan||preview?',video/*':'')+'" ><div class="cr-library"></div>'+
     (ready?'<article class="cr-plan"><div class="cp-title"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg><div><b>'+esc(q.subject)+' · 视频生成方案</b><p>'+esc(d.channel)+'　'+esc(d.size)+'　'+d.seconds+' 秒　'+ids.length+' 张参考图</p></div></div>'+(!ids.length&&smart?textRatio(d):'')+(d.audio?proposalSound.markup():'<label class="cp-visual">视频生成提示词<textarea data-visual rows="4" maxlength="4096">'+esc(d.prompt)+'</textarea></label>')+'<div class="cp-actions">'+(preview||lan?'<small>'+(d.refsChanged?'参考图已变动，请核对提示词。':cost)+'确认付费后才提交。</small>':'')+'<button type="button" data-do="copy"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/></svg>'+(d.audio?'复制完整提示词':'复制提示词')+'</button>'+controls+'</div></article>':'')+
     '<div role="status"></div>';
    if(d.busy)root.querySelectorAll('button,input').forEach(el=>el.disabled=true);
@@ -9291,6 +9487,15 @@ const director=(()=>{
        dlg.showModal();return;
      }
      if(k==='add')return input.click();
+     if(k==='generate-image'&&preview)return personalImage.open(id=>{
+       if(homeVideoChat!==s||d.busy||!root.isConnected)return toast('新图已存入本店素材库，可稍后选用。');
+       if(ids.includes(id))return status('已选中这张图片。');
+       if(ids.length>=3){
+         if(ids.some(i=>media[i].video))return status('图片已保存。请先移除一份素材，再从本店素材库添加。');
+         return manage([...ids,id]);
+       }
+       ids.push(id);reset();
+     },d.size);
      if(k==='lib'){
        const lib=root.querySelector('.cr-library');
        lib.innerHTML=lib.innerHTML?'':media.map((m,i)=>m&&m.branch===activeStoreId&&m.original<0&&(!m.video||lan||preview)&&!ids.includes(i)?'<button data-do="pick'+i+'">'+img(i)+'</button>':'').join('')||'暂无其他图片';return;
@@ -15770,6 +15975,6 @@ const localWorkspace = (() => {
    else changeSector(newStoreId(),4,'我的工作区');
    page="home";
  }
- render();tick();industryGallery.openFromLink();generatedWorks.start()
+ render();tick();industryGallery.openFromLink();generatedWorks.start();personalImage.resume()
 })().catch(e=>{console.error(e);main.textContent='素材加载失败，请用新版 Edge 或 Chrome 打开完整 HTML 文件。'});
 </script></body></html>

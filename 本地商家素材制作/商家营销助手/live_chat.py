@@ -20,9 +20,11 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import threading
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image
@@ -162,6 +164,83 @@ def use_official_image_edit(video):
         'files':{'image':'${reference_data_url}'},
         'response_path':'data.0.b64_json', 'timeout':180
     }
+
+
+IMAGE_SIZES = ('1024x1024', '1024x1536', '1536x1024', '1200x1600',
+               '1600x1200', '1152x2048', '2048x1152')
+
+
+def image_generation_ready(video):
+    # Only the workbench account used by the LAN service may be charged.
+    return bool(video and video.allowed and getattr(video, 'workbench_images', False)
+                and video.app.BRIDGE.models.get('image', {}).get('api_key_env') == workbench_images.ENV
+                and video.app.BRIDGE.ready('image'))
+
+
+def generate_image(data, video):
+    """Submit one confirmed image order or retrieve its result without billing."""
+    if not isinstance(data, dict):
+        return 400, {'error': '请核对生图参数。'}
+    store, key = data.get('store'), data.get('request_id')
+    if (not isinstance(store, str) or not store.strip() or len(store) > 100
+            or not isinstance(key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{16,80}', key)):
+        return 400, {'error': '请核对门店和生图任务编号。'}
+    download = data.get('download') is True
+    if not download:
+        prompt, size = data.get('prompt'), data.get('size', '1024x1024')
+        if ('download' in data or data.get('confirmed') is not True or size not in IMAGE_SIZES
+                or not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 1200):
+            return 400, {'error': '请核对尺寸、1 至 1200 字的画面描述并确认本次生图。'}
+        prompt = prompt.strip()
+        digest = hashlib.sha256(json.dumps([prompt, size]).encode()).hexdigest()
+
+    # Reserve the order durably before sending it, without holding a transaction
+    # during inference. An interrupted request is never automatically resubmitted.
+    with closing(sqlite3.connect(video.app.DATA_ROOT / 'image-orders.sqlite3', isolation_level=None)) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, store TEXT, '
+                   'digest TEXT, mime TEXT, image BLOB)')
+        if not download and image_generation_ready(video):
+            claimed = db.execute('INSERT OR IGNORE INTO orders (id,store,digest) VALUES (?,?,?)',
+                                 (key, store, digest)).rowcount
+        else:
+            claimed = False
+        if not claimed:
+            row = db.execute('SELECT digest,mime,image FROM orders WHERE id=? AND store=?',
+                             (key, store)).fetchone()
+            if not row:
+                if download:
+                    return 404, {'error': '当前门店未找到生图任务。'}
+                if not image_generation_ready(video):
+                    return 503, {'error': '图片工作台不可用，请检查账号配置。'}
+                return 409, {'error': '生图任务编号已使用，请重新确认。'}
+            if not download and row[0] != digest:
+                return 409, {'error': '此编号已有其他生图要求，请重新确认。'}
+            if row[1] == 'rejected':
+                return 410, {'error': '图片服务已拒绝此任务，请核对账号和额度。'}
+            if not row[2]:
+                return 409, {'error': '生图正在处理或结果待确认，请勿重复提交。'}
+            return 200, row[2], row[1]
+
+        try:
+            raw = video.app.BRIDGE.call('image', {'prompt': prompt, 'size': size})
+            with Image.open(io.BytesIO(raw), formats=['PNG', 'JPEG', 'WEBP']) as image:
+                if image.width * image.height > 16_000_000:
+                    raise ValueError()
+                mime = Image.MIME[image.format]
+                image.load()
+        except UpstreamHTTPError as exc:
+            if exc.status in (400, 401, 403, 429) or isinstance(exc, ImageQuotaError):
+                db.execute("UPDATE orders SET mime='rejected' WHERE id=?", (key,))
+            if isinstance(exc, ImageQuotaError):
+                return 429, {'error': '图片工作台额度不足，请检查余额和用量上限。'}
+            reason = {400: '请检查生图要求及尺寸。', 401: '请检查图片工作台账号。',
+                      403: '请检查工作台生图权限。', 429: '图片工作台请求受限，请检查额度。'}
+            return 502, {'error': reason.get(exc.status, '生图结果待确认，请核对工作台记录，避免重复计费。'),
+                         'rejected': exc.status in reason}
+        except Exception:
+            return 502, {'error': '未取得有效图片，请核对工作台记录，避免重复计费。'}
+        db.execute('UPDATE orders SET mime=?, image=? WHERE id=?', (mime, raw, key))
+        return 200, raw, mime
 
 
 def retouch_product(data, video):
@@ -333,7 +412,7 @@ class ChatHandler(BaseHTTPRequestHandler):
         if not isinstance(body,bytes):
             body=json.dumps(body,ensure_ascii=False).encode('utf8')
         self.send_response(status)
-        self.send_header('Content-Type',mime if mime=='video/mp4' else mime+'; charset=utf-8')
+        self.send_header('Content-Type',mime if mime=='video/mp4' or mime.startswith('image/') else mime+'; charset=utf-8')
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
@@ -355,6 +434,7 @@ class ChatHandler(BaseHTTPRequestHandler):
         if video:
             configure_personal_edit(video)
             if video.allowed and video.app.BRIDGE.ready('image_edit'):pricing+=' data-retouch="yes"'
+            if image_generation_ready(video):pricing+=' data-image-generation="yes"'
             info=video.dispatch('info',{})
             pricing+=' data-ref-limit="'+str(info.get('max_images',3))+'"'
             rate=info['rate'] if info['rate'] is not None else info['rates'].get(info['resolution'])
@@ -393,7 +473,7 @@ class ChatHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         video=getattr(self.server,'video',None)
         action=self.path.removeprefix('/api/live-video/') if self.path.startswith('/api/live-video/') else ''
-        if self.path not in ('/api/consultation','/api/home-advice','/api/retouch','/api/speech-input','/api/select-photos') and (not video or (action not in live_video.ACTIONS and action!='photos')):
+        if self.path not in ('/api/consultation','/api/home-advice','/api/retouch','/api/generate-image','/api/speech-input','/api/select-photos') and (not video or (action not in live_video.ACTIONS and action!='photos')):
             return self.reject(404,'没有此接口。')
         if (self.headers.get('Host')!=self.server.host or self.headers.get('Origin')!='http://'+self.server.host
                 or not hmac.compare_digest(self.headers.get('X-Chat-Token','').encode(), self.server.token.encode())
@@ -437,6 +517,19 @@ class ChatHandler(BaseHTTPRequestHandler):
             finally:
                 self.server.photo_slot.release()
             return self.respond(200,result)
+        if self.path=='/api/generate-image':
+            if not video:
+                return self.reject(503,'图片工作台不可用。')
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=20*1024:
+                    return self.reject(413,'生图请求过大。')
+                result=generate_image(json.loads(self.rfile.read(size)),video)
+            except (ValueError,RecursionError):
+                return self.respond(400,{'error':'请核对生图要求。'})
+            except sqlite3.Error:
+                return self.respond(503,{'error':'本机生图存储不可用，请检查磁盘和工作台记录，勿重复下单。'})
+            return self.respond(*result)
         if self.path=='/api/retouch':
             if not self.server.edit_slot.acquire(blocking=False):
                 return self.reject(429,'已有图片正在精修，请稍后再试。')

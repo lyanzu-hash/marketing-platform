@@ -279,7 +279,7 @@ const director=(()=>{
     (ids.length&&!preview?'<small>'+(d.readPhotos?'本轮已分析参考图。':'当前方案按文字整理，未识别图片内容。')+
      (petContext(q)?'可标注「商品正面」「背标细节」「宠物使用场景」。':'可标注「商品外观」「细节特写」「使用场景」。')+'</small>':'')+
     '<section class="cr-refs">'+uploads+'</section>'+
-    '<div class="cr-options">'+btn('add',lan?'＋ 添加素材':'＋ 参考图')+btn('lib','本店素材库')+(lan?btn('settings','生成设置'):'')+(ids.length&&lan&&!smart?btn('codex-read','用 Codex 分析参考图'):'')+(ids.length&&!ids.some(id=>media[id].video)?btn('batch','批量精修与选图'):'')+(ids.length||smart&&d.refsChanged?smart?btn('analyze',d.refsChanged?'按新图调整提示词':'分析参考图'):'<small>共同参考 · 只生成一条视频</small>':'')+'</div><input hidden type="file" multiple accept="image/*'+(lan?',video/*':'')+'" ><div class="cr-library"></div>'+
+    '<div class="cr-options">'+btn('add',lan?'＋ 添加素材':'＋ 参考图')+btn('lib','本店素材库')+(preview?btn('generate-image','AI 生图'):'')+(lan?btn('settings','生成设置'):'')+(ids.length&&lan&&!smart?btn('codex-read','用 Codex 分析参考图'):'')+(ids.length&&!ids.some(id=>media[id].video)?btn('batch','批量精修与选图'):'')+(ids.length||smart&&d.refsChanged?smart?btn('analyze',d.refsChanged?'按新图调整提示词':'分析参考图'):'<small>共同参考 · 只生成一条视频</small>':'')+'</div><input hidden type="file" multiple accept="image/*'+(lan?',video/*':'')+'" ><div class="cr-library"></div>'+
     (ready?'<article><b>'+esc(q.subject)+' · 视频生成方案</b><p>'+esc(d.channel)+'　'+esc(d.size)+'　'+d.seconds+' 秒　'+ids.length+' 张参考图</p><label>视频生成提示词<textarea rows="7" maxlength="4096">'+esc(d.prompt)+'</textarea></label><div class="cr-options">'+btn('copy','复制提示词')+controls+'</div>'+(preview||lan?'<small>'+(d.refsChanged?'参考图已变动，请核对提示词。':cost)+'确认付费后才提交。</small>':'')+'</article>':'')+
     '<div role="status"></div>';
    if(d.busy)root.querySelectorAll('button,input').forEach(el=>el.disabled=true);
@@ -362,6 +362,15 @@ const director=(()=>{
        dlg.showModal();return;
      }
      if(k==='add')return input.click();
+     if(k==='generate-image'&&preview)return personalImage.open(id=>{
+       if(homeVideoChat!==s||d.busy||!root.isConnected)return toast('新图已存入本店素材库，可稍后选用。');
+       if(ids.includes(id))return status('已选中这张图片。');
+       if(ids.length>=3){
+         if(ids.some(i=>media[i].video))return status('图片已保存。请先移除一份素材，再从本店素材库添加。');
+         return manage([...ids,id]);
+       }
+       ids.push(id);reset();
+     },d.size);
      if(k==='lib'){
        const lib=root.querySelector('.cr-library');
        lib.innerHTML=lib.innerHTML?'':media.map((m,i)=>m&&m.branch===activeStoreId&&m.original<0&&(!m.video||lan)&&!ids.includes(i)?'<button data-do="pick'+i+'">'+img(i)+'</button>':'').join('')||'暂无其他图片';return;
