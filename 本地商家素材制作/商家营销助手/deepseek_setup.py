@@ -78,7 +78,7 @@ def main():
         if not error:
             field.configure(state='normal')
             field.delete(0,'end')
-            status.configure(text='对话验证已通过，已加密保存。请刷新营销助手页面。')
+            status.configure(text='已验证并加密保存。系统环境变量和 .env 优先，如已配置请同步修改并重启服务。')
             root.after(2400,root.destroy)
         else:
             field.configure(state='normal')

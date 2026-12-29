@@ -18,8 +18,12 @@ LATEST_DEMO_PAGES = {
 }
 
 
-def load_video_env():
-    """Read only video settings from the service directory, never the caller's cwd."""
+VIDEO_ENV = ('TRIAL_ENABLE_AI', 'MARKETING_VIDEO_KEY')
+MERCHANT_ENV = ('DEEPSEEK_API_KEY', 'MARKETING_VIDEO_KEY', 'OPENAI_API_KEY', 'MERCHANT_IMAGE_BASIC')
+
+
+def _load_env(names):
+    """Load only allowlisted settings beside the service, never from the caller's cwd."""
     path = ROOT / '.env'
     if not path.is_file():
         return
@@ -27,14 +31,24 @@ def load_video_env():
     for line in path.read_text(encoding='utf-8-sig').splitlines():
         name, sep, value = line.partition('=')
         name = name.strip()
-        if not sep or name not in ('TRIAL_ENABLE_AI', 'MARKETING_VIDEO_KEY'):
+        if not sep or name not in names:
             continue
         value = value.strip()
         if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
             value = value[1:-1]
         settings[name] = value
     for name, value in settings.items():
-        os.environ.setdefault(name, value)
+        if value.strip() and not os.environ.get(name, '').strip():
+            os.environ[name] = value
+
+
+def load_video_env():
+    _load_env(VIDEO_ENV)
+
+
+def load_merchant_env():
+    """Personal and LAN only. The standalone trial has a separate AI opt-in."""
+    _load_env(MERCHANT_ENV)
 
 
 def activate():

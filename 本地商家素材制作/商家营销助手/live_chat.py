@@ -4,6 +4,7 @@ The separate local video service accepts only explicit, confirmed orders.
 """
 import argparse
 import live_video
+import runtime
 import deepseek_text as ds
 import video_key
 import hashlib
@@ -630,6 +631,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--port',type=int,default=18769)
     args=parser.parse_args()
+    runtime.load_merchant_env()
     executable=shutil.which('codex.exe' if os.name=='nt' else 'codex')
     if not executable and not ds.enabled():
         raise SystemExit('未找到 Codex CLI。')

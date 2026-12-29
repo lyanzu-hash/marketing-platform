@@ -8,12 +8,13 @@ import workbench_images
 import live_video
 from lan_codex import LanCodex
 import trial_server as trial
-from runtime import ROOT
+from runtime import ROOT, load_merchant_env
 
 DATA=ROOT/'lan-data'
 PRIVATE=tuple(map(ipaddress.ip_network,('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')))
 
 def configure_credentials():
+    load_merchant_env()
     os.environ['TRIAL_IMAGE_PROVIDER']='openai'
     for name,filename in [('OPENAI_API_KEY','image-key.dpapi'),('MARKETING_VIDEO_KEY','video-key.dpapi')]:
         if not os.environ.get(name,'').strip():

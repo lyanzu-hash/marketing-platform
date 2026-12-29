@@ -1,4 +1,4 @@
-"""Windows-only credentials for the personal and LAN image provider."""
+"""Shared image provider credentials with Windows encrypted fallback."""
 import json
 import os
 from pathlib import Path
@@ -11,12 +11,14 @@ FILE=ROOT/'.personal-video'/'workbench.dpapi'
 ENV='MERCHANT_IMAGE_BASIC'
 
 def install(bridge):
-    if not FILE.is_file():
-        return False
-    try:
-        credential=video_key.load(FILE)
-    except ValueError:
-        credential=''
+    credential=os.environ.get(ENV,'').strip()
+    if not credential:
+        if not FILE.is_file():
+            return False
+        try:
+            credential=video_key.load(FILE)
+        except ValueError:
+            credential=''
     # Invalid stored credentials disable images instead of charging a different account.
     os.environ[ENV]=credential
     templates=json.loads((ROOT/'config.example.json').read_text('utf-8-sig'))['models']

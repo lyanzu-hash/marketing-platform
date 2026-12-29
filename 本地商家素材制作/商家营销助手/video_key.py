@@ -88,7 +88,7 @@ if __name__ == '__main__':
     if args.action=='save':
         target.parent.mkdir(exist_ok=True)
         save(target,getpass.getpass('丛茂智算密钥（输入不显示） ').strip())
-        print('密钥已加密保存，请重启服务。')
+        print('密钥已加密保存。系统环境变量和 .env 优先，如已配置请同步修改并重启服务。')
     elif input('输入 CLEAR 确认删除本机密钥 ').strip()=='CLEAR':
         target.unlink(missing_ok=True)
-        print('已清除，请重启服务。')
+        print('已清除本机加密文件。系统环境变量和 .env 内的密钥未更改，请重启服务。')

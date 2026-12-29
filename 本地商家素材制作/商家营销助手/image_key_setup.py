@@ -12,7 +12,7 @@ def main():
     root.resizable(False,False)
     root.geometry('+220+180')
     tk.Label(root,text='OpenAI API Key',font=('Microsoft YaHei',13,'bold')).pack(anchor='w',padx=20,pady=(16,4))
-    tk.Label(root,text='仅供本机商品精修使用，密钥将由当前 Windows 账户加密保存。\n保存后刷新预览页即可。取消将保留现有配置。',justify='left').pack(anchor='w',padx=20)
+    tk.Label(root,text='此处只更新 Windows 加密保存的 OpenAI 备用密钥，不更改图片工作台账号。\n系统环境变量和 .env 优先，如已配置请同步修改并重启服务。',justify='left').pack(anchor='w',padx=20)
     field=tk.Entry(root,width=52,show='*',exportselection=False)
     field.pack(padx=20,pady=14,fill='x')
     def save(event=None):
