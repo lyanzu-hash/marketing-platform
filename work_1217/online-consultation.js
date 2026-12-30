@@ -15,9 +15,10 @@ const onlineConsultation=(()=>{
     }
     return action==='voice'?response.blob():response.json();
   }
-  const codex=Boolean(window.TRIAL_USER?.lan_codex);
-  const consentKey='lan-codex:'+owner();
-  const notice=codex?'通过主机 Codex 将对话、方案和图片缩略图发送给 OpenAI，消耗主机额度。':'开启后发送对话、方案和参考图缩略图，可能消耗 AI 额度';
+  const hosted=Boolean(window.TRIAL_USER?.hosted_deepseek);
+  const codex=hosted||Boolean(window.TRIAL_USER?.lan_codex);
+  const consentKey=(hosted?'hosted-deepseek:':'lan-codex:')+owner();
+  const notice=hosted?'开启后，对话、相关商品资料、参考图和视频采样帧将发送到丛茂智算 DeepSeek Flash，消耗 AI 额度。':codex?'通过主机 Codex 将对话、方案和图片缩略图发送给 OpenAI，消耗主机额度。':'开启后发送对话、方案和参考图缩略图，可能消耗 AI 额度';
   let capability=codex?true:null;
   let optedIn=false,failed=false;
   if(codex){try{optedIn=(localStorage.getItem(consentKey)??sessionStorage.getItem(consentKey))==='1'}catch{}}
@@ -39,7 +40,8 @@ const onlineConsultation=(()=>{
     button.disabled=page==='edit'&&pending.has(currentVideoConsultation());
     button.setAttribute('aria-pressed',String(optedIn));
     button.textContent=codex?(optedIn?'Codex 已开启':failed?'重试 Codex':'开启 Codex 识图与对话'):(optedIn?'在线理解已开启':failed?'重新开启在线理解':'开启在线理解');
-    bar.querySelector('small').textContent=notice;
+    if(hosted)button.textContent=optedIn?'DeepSeek Flash 已开启':'开启 DeepSeek 识图与对话';
+    bar.querySelector('small').textContent=hosted&&!optedIn?'当前使用本地模板。'+notice:notice;
     if(failed&&codex&&optedIn)bar.querySelector('small').textContent='上次请求失败，下次发送将继续使用 Codex。';else if(failed)bar.querySelector('small').textContent='当前使用本地文字模式。重新开启后，发送消息可重试识图。';
   }
   function discover(){

@@ -58,7 +58,7 @@ const conversationHome=(()=>{
     if(onlineConsultation.codex){
       const control=document.createElement('label');
       control.style.cssText='display:flex;gap:8px;align-items:center;font-size:12px;color:#395a80;margin:7px 8px;line-height:1.45';
-      control.innerHTML='<input type="checkbox" data-codex-consent style="width:17px;height:17px;flex:none"><span><b>Codex 识图与对话</b> · '+onlineConsultation.notice+'</span>';
+      control.innerHTML='<input type="checkbox" data-codex-consent style="width:17px;height:17px;flex:none"><span><b>'+(window.TRIAL_USER?.deepseek_text?'DeepSeek Flash':'Codex')+' 识图与对话</b> · '+onlineConsultation.notice+'</span>';
       const toggle=control.querySelector('input');
       toggle.checked=onlineConsultation.enabled();
       toggle.onchange=()=>onlineConsultation.enable(toggle.checked);

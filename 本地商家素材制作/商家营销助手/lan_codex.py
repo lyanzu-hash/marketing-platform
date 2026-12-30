@@ -44,10 +44,15 @@ def thumbnail(value,path):
         ImageOps.exif_transpose(im).convert('RGB').save(path,'JPEG',quality=90)
 
 class LanCodex:
-    def __init__(self,base,owner=lambda:None):
+    def __init__(self,base,owner=lambda:None,*,deepseek_only=False):
         self.owner=owner
         self.base=base
         self.models=base.models
+        if deepseek_only:
+            # A hosted chat must never launch local Codex or fall back to its credentials.
+            self.executable=None
+            self.workers=[]
+            return
         self.executable=shutil.which('codex.exe' if os.name=='nt' else 'codex')
         if not self.executable and os.name=='nt' and os.getenv('LOCALAPPDATA'):
             folder=Path(os.environ['LOCALAPPDATA'])/'OpenAI'/'Codex'/'bin'

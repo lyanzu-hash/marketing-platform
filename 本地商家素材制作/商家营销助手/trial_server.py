@@ -108,6 +108,12 @@ def pilot_handler(app,db,public,ai_enabled):
         except TrialError as error:
             raise app.ModelError(str(error)) from None
     app.BRIDGE.before_request=meter
+    # Keep the quota hook and the original video/image configuration. LAN installs
+    # its own adapter after build_service, so resolve that one at request time.
+    hosted_chat=None
+    if public and ai_enabled and os.getenv('DEEPSEEK_API_KEY','').strip():
+        from lan_codex import LanCodex
+        hosted_chat=LanCodex(app.BRIDGE,owner=actor.get,deepseek_only=True)
     class Handler(app.Handler):
         server_version='MerchantPilot'
         sys_version=''
@@ -287,7 +293,7 @@ def pilot_handler(app,db,public,ai_enabled):
                     raise TrialError('此账号暂未开通外部 AI 制作，请使用本地制作',403)
                 if path not in ('/api/cm-clip','/api/cm-i2v','/api/jobs') and not has_ai_quota(user):
                     raise TrialError('今日 AI 次数已用完，请使用本地制作',429)
-                if (path in ('/api/cm-clip','/api/cm-i2v') and hasattr(app.BRIDGE,'guide')
+                if (path in ('/api/cm-clip','/api/cm-i2v') and (hosted_chat or hasattr(app.BRIDGE,'guide'))
                         and self.headers.get('X-Director-Order')=='1'):
                     if claimed!=self.owner:raise TrialError('请刷新页面并核对当前登录账号',401)
                     if getattr(self.server,'stopping',False):raise TrialError('服务正在退出',503)
@@ -395,12 +401,13 @@ def pilot_handler(app,db,public,ai_enabled):
         def consultation(self,post,token,claimed):
             import consultation
             import deepseek_text as ds
+            bridge=hosted_chat or app.BRIDGE
             reason=''
             if not ai_enabled or not self.user['ai_limit']:
                 reason='此账号暂未启用在线对话理解。'
             elif not has_ai_quota(self.user):
                 reason='今天的在线 AI 额度已用完。'
-            elif not app.BRIDGE.ready('text'):
+            elif not bridge.ready('text'):
                 reason='服务端还未配置可用的文本模型。'
             if not post:
                 return self.json({'available':not reason,'reason':reason})
@@ -408,7 +415,7 @@ def pilot_handler(app,db,public,ai_enabled):
                 raise TrialError('请刷新页面并核对当前登录账号',401)
             if reason:
                 raise TrialError(reason,403)
-            guided=hasattr(app.BRIDGE,'guide')
+            guided=hasattr(bridge,'guide')
             payload=self.json_body(4*MIB if guided else consultation.MAX_BODY)
             if not self.server.consultations.acquire(timeout=10):
                 raise TrialError('在线助手正忙，请稍后再试',503)
@@ -423,7 +430,7 @@ def pilot_handler(app,db,public,ai_enabled):
                         self.wfile.write((json.dumps(packet,ensure_ascii=False)+'\n').encode())
                         self.wfile.flush()
                     try:
-                        result=app.BRIDGE.guide(payload,lambda text:emit(preview=text))
+                        result=bridge.guide(payload,lambda text:emit(preview=text))
                         user=db.session(token)
                         if not user or user['id']!=self.owner:
                             return emit(error='登录状态已变化，请重新登录')
@@ -436,11 +443,11 @@ def pilot_handler(app,db,public,ai_enabled):
                         return emit(error='这次没收到完整建议，已保留原方案，请重试。')
                 if guided and payload.get('homeAdvice') is True:
                     try:
-                        result=app.BRIDGE.guide(payload,None,home=True)
+                        result=bridge.guide(payload,None,home=True)
                     except RuntimeError:
                         raise TrialError('本店建议暂不可用，请重试',502) from None
                 else:
-                    result=consultation.interpret(app.BRIDGE,payload)
+                    result=consultation.interpret(bridge,payload)
             except app.ModelError as exc:
                 if getattr(exc,'status',None)==429:
                     raise TrialError('在线理解受限，请检查额度或稍后重试。',429) from None
@@ -521,7 +528,8 @@ def pilot_handler(app,db,public,ai_enabled):
             import deepseek_text as ds
             latest = all((runtime.LATEST_DEMO_DIR / name).is_file()
                          for name in set(runtime.LATEST_DEMO_PAGES.values()))
-            encoded = json.dumps(dict(self.user, latest_demo=latest, deepseek_text=ds.enabled(),
+            encoded = json.dumps(dict(self.user, latest_demo=latest, deepseek_text=bool(hosted_chat or (ds.enabled() and hasattr(app.BRIDGE,'guide'))),
+                                      hosted_deepseek=bool(hosted_chat and self.user['ai_limit']),
                                       lan_codex=bool(self.user['ai_limit'] and (getattr(app.BRIDGE,'executable',None) or (ds.enabled() and hasattr(app.BRIDGE,'guide')))),
                                       online_materials=bool(ai_enabled and self.user['ai_limit'])),
                                  ensure_ascii=True).replace('<', '\\u003c')

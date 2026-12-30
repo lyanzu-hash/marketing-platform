@@ -101,7 +101,10 @@ const industryGallery=(()=>{
    if(director.live()||onlineConsultation.codex){
      const ask=document.createElement('button');
      ask.type='button';ask.className='ig-ask';ask.textContent='✧  本店 AI 建议 ›';
-     ask.onclick=()=>open(-1,category,use);
+     ask.onclick=()=>{
+       if(window.TRIAL_USER?.hosted_deepseek&&!onlineConsultation.enabled()&&!confirm('获取一次本店建议？'+onlineConsultation.notice))return;
+       open(-1,category,use);
+     };
      el.querySelector('header b').replaceWith(ask);
    }
  }

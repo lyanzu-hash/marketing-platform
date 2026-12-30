@@ -29,6 +29,11 @@ COPY 本地商家素材制作/商家营销助手/runtime.py \
      本地商家素材制作/商家营销助手/soundtrack.py \
      本地商家素材制作/商家营销助手/video_series.py \
      本地商家素材制作/商家营销助手/deepseek_text.py \
+     本地商家素材制作/商家营销助手/lan_codex.py \
+     本地商家素材制作/商家营销助手/chat_worker.py \
+     本地商家素材制作/商家营销助手/live_chat.py \
+     本地商家素材制作/商家营销助手/live_video.py \
+     本地商家素材制作/商家营销助手/workbench_images.py \
      本地商家素材制作/商家营销助手/video_key.py \
      本地商家素材制作/商家营销助手/trial_server.py \
      本地商家素材制作/商家营销助手/trial_store.py \
