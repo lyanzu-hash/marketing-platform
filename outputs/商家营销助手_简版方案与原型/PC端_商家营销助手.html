@@ -2971,6 +2971,7 @@ const thumb=d=>'<img class="thumb" alt="'+nameOf(d)+'" src="'+media[d.cuts?.[d.c
 function header(){ $('.nav').innerHTML=[['home','首页','home'],['edit','做视频','edit'],['mt','美团工作台','bag'],['queue','门店轮播','tv'],['works','我的作品','folder']].map(([k,t,i])=>B('go:'+k,t,i,k===page?'on':'',k===page?'aria-current="page"':'')).join('');$('.tools').innerHTML=B('project','<span class="projectText">两端接力</span>','swap','projectBtn','aria-label="两端接力，导入或导出工程"')+B('help','<span class="helptext">操作手册</span>','book','help','aria-label="操作手册"')+B('shop','<span>'+esc(shop)+'</span>'+I('down'),'shop','shop','aria-label="门店设置"') }
 function title(t,right=''){return '<div class="titlebar bar"><div class="row"><h1>'+t+'</h1></div>'+right+'</div>'}
 function render(reset=true){
+ window.lanScreen?.watch(lanPlaylist);
  localWorkspace.schedule();
  header();homeScreen();
  main.classList.remove('bound-chat-open');
@@ -3126,9 +3127,18 @@ function remoteQueueAudio(doc,item,elapsed){
   if(audio.paused)audio.play()?.catch(()=>{});
 }
 /* END QUEUE PLAYBACK */
+function lanPlaylist(){
+ const clips=[],list=playable();
+ for(const d of list){
+   const w=d.generatedPlayback&&worklist.find(v=>v.jobId&&v.d.uid===d.uid);
+   if(w)clips.push([w.jobId,w.memo==='混音版'?'soundtrack.mp4':'video.mp4',timed(d)?+new Date(d.end):0]);
+ }
+ return {store:activeStoreId>=types.length?String(activeStoreId):'',clips,skip:list.length-clips.length};
+}
 function screenPage(){
  const list=playable(),total=list.reduce((s,d)=>s+d.sec,0);
  return title('门店轮播','<div class="row">'+B('clerkKiosk','数字店员','spark','primary')+B('bind',device?'管理屏幕':'绑定屏幕','tv','btn')+'</div>')+
+ (window.lanScreen&&activeStoreId>=types.length?window.lanScreen.panel(lanPlaylist):'')+
  '<div class="grid playgrid"><section class="card">'+bar(H('播放列表'),B('choose','添加视频','plus','link'))+
  '<div class="summary"><span>'+list.length+' 条启用</span><span>每轮 '+total+' 秒</span><span>自动循环</span><span>点视频可切换</span></div>'+
  '<div class="queue">'+(queues.map(queueEntry).join('')||'<div class="empty">还没有视频，请添加视频。</div>')+'</div>'+
@@ -10715,7 +10725,7 @@ const generatedWorks=(()=>{
    const key=JSON.stringify([j.id,id,version]);
    if(files.has(key))return files.get(key);
    const task=(async()=>{
-     const base='Seedance-'+j.id;
+     const base=(j.imported?'Local-':'Seedance-')+j.id;
      const suffix=version==='soundtrack'?'-混音版':'-原片';
      const name=base+suffix+'.mp4';
      const found=media.findIndex(m=>m.branch===id&&m.original<0&&m.video&&
@@ -10724,7 +10734,7 @@ const generatedWorks=(()=>{
      const data=blob||(personal()?await liveVideo.api('download',{request_id:j.request_id,version}):
        await aiVideoFlow.api('/generated/'+encodeURIComponent(j.id)+'/'+(version==='soundtrack'?'soundtrack':'video')+'.mp4',undefined,true));
      if(!data.type.startsWith('video/mp4'))throw Error('成片格式异常');
-     return readShopAsset(new File([data],name,{type:'video/mp4'}),aiClipLabel(j,version,j.subject||'AI 视频'),id);
+     return readShopAsset(new File([data],name,{type:'video/mp4'}),j.imported?j.subject:aiClipLabel(j,version,j.subject||'AI 视频'),id);
    })();
    files.set(key,task);
    try{return await task}finally{files.delete(key)}
@@ -10743,7 +10753,7 @@ const generatedWorks=(()=>{
    const target=channel(j,id),screen=target==='tv'&&!manual&&!j.project?.preview;
    const size=mtSizes[j.ratio]||(el.videoHeight>el.videoWidth?'720x1280':'1280x720');
    store.worklist.push({id:workId++,jobId:j.id,key:'generation:'+j.id,d,mode:target==='tv'?'tv':'mt',
-     res:size,state:'已生成',memo:version==='soundtrack'?'混音版':'原片',target});
+     res:size,state:j.imported?'本地导入':'已生成',memo:version==='soundtrack'?'混音版':'原片',target});
    if(screen){
      if(!store.queues.length&&!store.device){
        store.res=el.videoHeight>el.videoWidth?'720x1280':'1280x720';
@@ -10761,8 +10771,8 @@ const generatedWorks=(()=>{
  }
  function card(v,i){
    const queued=queues.some(q=>q.uid===v.d.uid);
-   const label=v.target==='tv'?'门店屏幕':v.target==='mt'?'美团':'AI 视频';
-   return '<article class="card">'+thumb(v.d)+bar('<h3>'+nameOf(v.d)+'</h3>','<span class="pill">'+(queued?'已在播单':'已生成')+'</span>')+
+   const label=v.target==='tv'?'门店屏幕':v.target==='mt'?'美团':v.target==='local'?'本地导入':'AI 视频';
+   return '<article class="card">'+thumb(v.d)+bar('<h3>'+nameOf(v.d)+'</h3>','<span class="pill">'+(queued?'已在播单':v.target==='local'?'已导入':'已生成')+'</span>')+
     '<p>'+label+' · '+media[v.d.m].el.videoWidth+' × '+media[v.d.m].el.videoHeight+' · '+Number(v.d.sec.toFixed(1))+' 秒 · '+esc(v.memo)+'</p><div class="row" style="flex-wrap:wrap">'+
     B('filmPreview:'+i,'预览与下载','','btn grow')+B('open:'+i,'继续编辑','edit','btn grow')+
     (v.target==='mt'?B('log:'+i,'登记结果','','btn grow'):'')+
@@ -10783,6 +10793,7 @@ const generatedWorks=(()=>{
      do{
        data=personal()?await liveVideo.api('history',{group:'completed',page:num}):
          await aiVideoFlow.api('/api/jobs?view=videos&group=completed&page='+num);
+       if(num===1&&!personal())data.jobs.unshift(...JSON.parse(document.querySelector('meta[name="local-films"]')?.content||'[]'));
        for(const j of data.jobs){
          if(j.status!=='completed'||!j.id||!(personal()?j.has_video:j.output?.video)||seen.has(j.id)||saved.has(j.id))continue;
          seen.add(j.id);

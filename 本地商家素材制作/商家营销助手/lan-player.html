@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>门店轮播</title>
+<style>
+body{margin:0;background:black;color:#eee;font:18px sans-serif}
+video,main{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}
+main{display:flex;align-items:center;justify-content:center}
+</style>
+<video playsinline webkit-playsinline autoplay></video><main>正在连接门店…</main>
+<script>
+var base=location.pathname.replace(/\/$/,'')+'/',v=document.querySelector('video'),label=document.querySelector('main');
+var list=[],current='',retry,last=Date.now(),sound=true;
+function play(){
+  var key=current;
+  v.muted=!sound;
+  var p=v.play();
+  if(p)p.catch(function(e){
+    if(key!==current||e.name==='AbortError')return;
+    if(sound&&e.name==='NotAllowedError'){sound=false;play()}
+    else label.textContent='轻触屏幕开始播放';
+  });
+}
+function switchTo(key){
+  clearTimeout(retry);
+  current=key;last=Date.now();
+  if(!key){v.pause();v.removeAttribute('src');v.load();return}
+  v.src=base+key;play();
+}
+function next(){if(list.length)switchTo(list[(list.indexOf(current)+1)%list.length])}
+v.onended=next;
+v.onerror=function(){if(current){clearTimeout(retry);retry=setTimeout(next,3000)}};
+v.ontimeupdate=function(){last=Date.now()};
+v.onplaying=function(){label.textContent=''};
+document.onclick=function(){
+  if(current){sound=true;play()}
+  var el=document.documentElement,fn=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(fn&&!document.fullscreenElement)fn.call(el);
+};
+function poll(){
+  var x=new XMLHttpRequest();
+  x.open('GET',base+'list');x.timeout=7000;
+  x.onloadend=function(){
+    if(x.status===404||x.status===200){
+      list=x.status===404?[]:JSON.parse(x.responseText);
+      if(!list.length){
+        if(current)switchTo('');
+        label.textContent=x.status===404?'播放链接已停用':'等待门店添加视频';
+      }else if(list.indexOf(current)<0)switchTo(list[0]);
+      else if(Date.now()-last>18000)next();
+    }else if(!current)label.textContent='连接中断，正在重试…';
+    setTimeout(poll,5000);
+  };
+  x.send();
+}
+poll();
+</script></html>

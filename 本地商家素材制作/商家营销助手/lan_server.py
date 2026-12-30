@@ -60,6 +60,8 @@ def serve(interface,data=DATA,port=18770):
             local.app.BRIDGE.warm()
             local.share_url=f'http://{address.ip}:{port}/'
             local.RequestHandlerClass=type('LocalAdmin',(local.RequestHandlerClass,),{'cookie_name':'merchant_lan_admin'})
+            import lan_screen
+            lan_screen.install(local, data)
             class Guest(local.RequestHandlerClass):
                 cookie_name='merchant_lan_member'
                 lan_guest=True
