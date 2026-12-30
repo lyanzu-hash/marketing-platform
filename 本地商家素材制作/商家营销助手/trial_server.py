@@ -100,6 +100,13 @@ def pilot_handler(app,db,public,ai_enabled):
         model=os.getenv('MERCHANT_CONSULTATION_MODEL','').strip()
         if model and isinstance(app.BRIDGE.models.get('text'),dict):
             app.BRIDGE.models['text']={**app.BRIDGE.models['text'],'model':model}
+    # Keep the quota hook and the original video/image configuration. LAN installs
+    # its own adapter after build_service, so resolve that one at request time.
+    hosted_chat=None
+    if public and ai_enabled and os.getenv('DEEPSEEK_API_KEY','').strip():
+        from lan_codex import LanCodex
+        hosted_chat=LanCodex(app.BRIDGE,owner=actor.get,deepseek_only=True)
+
     def meter(kind):
         if not ai_enabled or not actor.get():
             raise app.ModelError('本次试用未开启外部模型')
@@ -108,12 +115,6 @@ def pilot_handler(app,db,public,ai_enabled):
         except TrialError as error:
             raise app.ModelError(str(error)) from None
     app.BRIDGE.before_request=meter
-    # Keep the quota hook and the original video/image configuration. LAN installs
-    # its own adapter after build_service, so resolve that one at request time.
-    hosted_chat=None
-    if public and ai_enabled and os.getenv('DEEPSEEK_API_KEY','').strip():
-        from lan_codex import LanCodex
-        hosted_chat=LanCodex(app.BRIDGE,owner=actor.get,deepseek_only=True)
     class Handler(app.Handler):
         server_version='MerchantPilot'
         sys_version=''
