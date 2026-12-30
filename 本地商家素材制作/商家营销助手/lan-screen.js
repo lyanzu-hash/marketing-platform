@@ -1,5 +1,7 @@
-/* Only loaded by the LAN workspace. No write until the merchant explicitly publishes. */
+/* Only publish after the merchant confirms sharing. */
 window.lanScreen = (() => {
+  const hosted = document.currentScript.hasAttribute('data-hosted');
+  const audience = hosted ? '任何持有链接的人都能播放，请勿分享私密视频。' : '同一局域网内持链接即可播放。';
   const states = new Map();
   let read;
   function panel(get){
@@ -11,11 +13,11 @@ window.lanScreen = (() => {
     const box=document.getElementById('lan-screen');
     if(!box || !data.store || read().store!==data.store || states.get(data.store)!==s)return;
     const diff=s.url && JSON.stringify(data.clips)!==s.saved;
-    const msg=s.error || (s.busy?'正在连接…':diff?'本机播单与屏幕不同，确认后可更新。':s.url?'已同步 · 广告机每 5 秒检查更新':'启用后，同一局域网内持链接即可播放。');
+    const msg=s.error || (s.busy?'正在连接…':diff?'本机播单与屏幕不同，确认后可更新。':s.url?'已同步 · 广告机每 5 秒检查更新':'启用后，'+audience);
     const signature=JSON.stringify([msg,s.url,data.clips.length,data.skip,s.busy]);
     if(box.dataset.signature===signature)return;
     box.dataset.signature=signature;
-    box.innerHTML='<b>广告机 · 局域网轮播</b><p style="margin:6px 0;font-size:13px"></p><div class="row" style="flex-wrap:wrap;gap:8px"></div>';
+    box.innerHTML='<b>广告机 · '+(hosted?'门店轮播':'局域网轮播')+'</b><p style="margin:6px 0;font-size:13px"></p><div class="row" style="flex-wrap:wrap;gap:8px"></div>';
     box.querySelector('p').textContent=data.clips.length+' 条 AI 成片'+(data.skip?' · '+data.skip+' 条本地剪辑或示例不投放':'')+'　'+msg;
     const row=box.lastChild;
     function btn(text,fn,primary=false){
@@ -35,7 +37,7 @@ window.lanScreen = (() => {
       btn('预览',()=>window.open(s.url,'_blank','noopener'));
       if(diff)btn('同步本机播单',()=>{if(confirm('用本机当前播单替换广告机播单？'))request(s,read(),'sync')});
       btn('停用链接',()=>{if(confirm('停用后广告机将停止播放，重新启用会生成新链接。'))request(s,read(),'disable')});
-    }else if(s.ready)btn('启用播放链接',()=>{if(confirm('将本店启用的 AI 成片发布到局域网？后续播单变更会自动同步。'))request(s,read(),'enable')},true);
+    }else if(s.ready)btn('启用播放链接',()=>{if(confirm('发布本店启用的 AI 成片？'+audience+'后续播单变更会自动同步。'))request(s,read(),'enable')},true);
     if(s.error)btn('重新检查',()=>request(s,read(),'status'));
   }
   async function request(s,data,action){

@@ -1,4 +1,4 @@
-"""LAN-only published playlists. Public readers only see explicitly listed MP4s."""
+"""LAN and hosted playlists. Public readers only see explicitly listed MP4s."""
 import hashlib
 import json
 import re
@@ -12,8 +12,11 @@ from runtime import ROOT
 from trial_store import TrialError
 
 
-def install(server, data):
-    path = data / 'screens.sqlite3'
+def install(server, data, *, public_origin=''):
+    # Never expose previously issued LAN tokens when moving a data directory online.
+    path = data / ('public-screens.sqlite3' if public_origin else 'screens.sqlite3')
+    script = (b'<script src="/lan-screen.js" data-hosted></script>' if public_origin
+              else b'<script src="/lan-screen.js"></script>')
     with closing(sqlite3.connect(path)) as db:
         db.execute('''CREATE TABLE IF NOT EXISTS screens(
             owner TEXT, store TEXT, token TEXT UNIQUE, revision INTEGER, clips TEXT,
@@ -32,13 +35,13 @@ def install(server, data):
                 extra_head += ('<meta name="local-films" content="' +
                                escape(json.dumps(imports)) + '">').encode()
             return super().send_latest_demo(path, workspace_owner,
-                extra_head + b'<script src="/lan-screen.js"></script>')
+                extra_head + script)
 
         def route(self, path):
             if self.command == 'GET' and path == '/lan-screen.js':
                 self.send_page((ROOT/'lan-screen.js').read_bytes(), 'text/javascript; charset=utf-8')
                 return False
-            if self.lan_guest and self.command in ('GET','HEAD') and path.startswith('/player/'):
+            if (public_origin or self.lan_guest) and self.command in ('GET','HEAD') and path.startswith('/player/'):
                 self.read_screen(path)
                 return False
             allowed = super().route(path)
@@ -75,7 +78,8 @@ def install(server, data):
                                 raise TrialError('有成片缺失或归属其他门店，请检查播单')
                         clips = json.dumps([[i[0],i[1],i[2]] for i in items])
                     db.execute('INSERT OR REPLACE INTO screens VALUES(?,?,?,?,?)',(*key,token,rev,clips))
-            self.json(dict(url=server.share_url+'player/'+token if token else '',
+            base = public_origin+'/' if public_origin else server.share_url
+            self.json(dict(url=base+'player/'+token if token else '',
                            revision=rev, clips=json.loads(clips)))
 
         def clip(self, item, owner):
@@ -100,7 +104,7 @@ def install(server, data):
 
         def do_HEAD(self):
             target = urlsplit(self.path).path
-            if target.startswith('/player/') and self.lan_guest:
+            if target.startswith('/player/') and (public_origin or self.lan_guest):
                 self.allowed(target)
             else:
                 self.send_error(405)

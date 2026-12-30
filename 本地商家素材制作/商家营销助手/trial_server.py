@@ -718,6 +718,9 @@ def build_service(data, port=8767, public='', bind='127.0.0.1', ai_enabled=False
     service=PilotHTTP((bind,port),handler)
     service.app=app
     service.db=db
+    if public:
+        import lan_screen
+        lan_screen.install(service, data, public_origin=public)
     if ai_enabled:
         from online_materials import OnlineMaterials
         service.online=OnlineMaterials(app.BRIDGE,data / 'accounts.sqlite3')
