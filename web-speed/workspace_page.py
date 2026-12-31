@@ -2,6 +2,8 @@ from pathlib import Path
 
 SCRIPT=Path(__file__).with_name('account_sync.js').read_text('utf-8')
 QUEUE=Path(__file__).with_name('queue_sync.js').read_text('utf-8')
+MANAGER=Path(__file__).with_name('work_manager.js').read_text('utf-8')
+
 def apply(page):
     page=page.replace('\r\n','\n')
     def replace(before,after):
@@ -50,8 +52,39 @@ def enhance(page):
     replace(" window.lanScreen?.watch(lanPlaylist);"," localWorkspace.watchQueue();\n if(!window.TRIAL_USER?.shared)window.lanScreen?.watch(lanPlaylist);")
     replace("(window.lanScreen&&activeStoreId>=types.length?", """(window.TRIAL_USER?.shared?'<p class="sm muted">共享播单自动同步 · <a href="/login" target="_blank" rel="noopener">登录管理账号</a> 后可管理广告机播放链接</p>':window.lanScreen&&activeStoreId>=types.length?""")
     replace("bar(H('播放列表'),B('choose','添加视频','plus','link'))", """bar(H('播放列表'),'<div class="row" style="flex-wrap:wrap;gap:6px"><button type="button" class="link" data-fetch-queue>获取最新数据</button>'+B('choose','添加视频','plus','link')+'</div>')""")
-    replace("B('selectStore','切换门店','shop','btn wide')+B('project'", """B('selectStore','切换门店','shop','btn wide')+localWorkspace.layoutButton()+B('project'""")
+    replace("pop('选择轮播视频',list+B('go:edit','去制作视频','plus','btn wide'))",
+            "pop('选择轮播视频',list+B('go:edit','去制作视频','plus','btn wide')+workManager.queueUpload())")
+    # Keep access on narrow screens when the desktop tools are hidden.
+    menu_start=page.index('function homeMenu(){')
+    menu_end=page.index('\n',menu_start)
+    replace(page[menu_start:menu_end], """function homeMenu(){
+      const visible=selector=>Array.from(portalHome.querySelectorAll(selector)).some(el=>el.getClientRects().length);
+      const tools=document.createElement('template');
+      tools.innerHTML=localWorkspace.trialLink('btn wide')+
+        B('selectStore','切换门店','shop','btn wide')+localWorkspace.layoutButton()+
+        B('project','两端接力','swap','btn wide')+B('help','操作手册','book','btn wide')+
+        B('mtTab:0','美团工作台','bag','btn wide')+B('go:queue','门店轮播','tv','btn wide');
+      for(const button of tools.content.querySelectorAll('[data-act]')){
+        const action=button.dataset.act;
+        if(visible('.topbar [data-act="'+action+'"]')||
+          (action==='selectStore'&&visible('.topbar .workspace-store, #switch'))||
+          (action==='go:queue'&&visible('.review-tabs [data-review="queue"]')))button.remove();
+      }
+      pop('商家营销助手',tools.innerHTML);
+    }""")
     replace('verifyAccount,syncedStart};','verifyAccount,syncedStart,watchQueue,layoutButton};')
+    replace('portalHome.append(sharedStyle);', """sharedStyle.textContent += `@media(max-width:410px){
+      .workspace-open .review-tabs{display:flex;overflow-x:auto;scrollbar-width:none}
+      .workspace-open .review-tabs button{flex:0 0 auto;padding:6px 8px!important}
+    }`;
+    portalHome.append(sharedStyle);""")
+    replace('function currentStoreState() {', MANAGER+'\nfunction currentStoreState() {')
+    replace('return {industry:sector, shop, items, queues, worklist,', 'return {industry:sector, shop, items, queues, workTrash, worklist,')
+    replace('activeStoreId = storeId;\n  sector = stored.industry', 'workTrash=stored.workTrash||[];\n  activeStoreId = storeId;\n  sector = stored.industry')
+    replace('function render(reset=true){','function render(reset=true){\n workManager.checkPage();')
+    replace("return title('我的作品',B('go:edit','制作视频','plus','btn'))", "if(workManager.active())return workManager.draw();return title('我的作品',workManager.actions(B('go:edit','制作视频','plus','btn')))")
+    replace('for(const store of branches().values())for(const v of store.worklist)if(v.jobId)saved.add(v.jobId);',
+            'for(const store of branches().values()){for(const v of store.worklist)if(v.jobId)saved.add(v.jobId);for(const t of store.workTrash||[])if(t.jobId)saved.add(t.jobId)}')
     return page
 
 

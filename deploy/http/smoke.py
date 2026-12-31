@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert b"mode='mobile'" in request('/', **{'User-Agent':'Android Mobile'})
             for mode in ['desktop','mobile']:
                 page = request('/latest/'+mode).decode()
-                for marker in ['data-layout-switch','data-fetch-queue','accountRead()', 'const accountFilms=', 'old-fixture-job']:
+                for marker in ['data-layout-switch','data-fetch-queue','data-wm-files','workManager.actions(','workManager.queueUpload()','accountRead()', 'const accountFilms=', 'old-fixture-job']:
                     assert marker in page, (mode,marker)
             assert json.loads(request('/api/trial/me'))['user']['role']=='merchant'
             request('/api/trial/login',payload={'username':'testmerchant','password':password})

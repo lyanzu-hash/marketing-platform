@@ -18,7 +18,7 @@ function filmRows(materials=false){
    return {i:-1-n,m,v:{jobId:filmId(n),remote:m,target:'mt',memo:'原片',d:{name:f.title,sec:duration}}};
  });
  const used=new Set(films.map(row=>row.i));
- return [...rows.filter(row=>!used.has(row.i)),...films];
+ return [...rows.filter(row=>!used.has(row.i)),...films.filter(row=>materials||!workTrash.some(t=>t.jobId===row.v.jobId))];
 }
 async function importFilm(n){
  const f=accountFilms[n],id=types.length,list=worklist,branch=branches().get(id);
