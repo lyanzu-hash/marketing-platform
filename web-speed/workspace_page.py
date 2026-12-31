@@ -1,0 +1,62 @@
+from pathlib import Path
+
+SCRIPT=Path(__file__).with_name('account_sync.js').read_text('utf-8')
+QUEUE=Path(__file__).with_name('queue_sync.js').read_text('utf-8')
+def apply(page):
+    page=page.replace('\r\n','\n')
+    def replace(before,after):
+        nonlocal page
+        if page.count(before)!=1:raise RuntimeError('Workspace marker mismatch: '+before[:65])
+        page=page.replace(before,after)
+
+    replace("const identity = trialIdentity || 'standalone';","const identity = trialIdentity?'account-v2:'+trialIdentity:'standalone';")
+    replace("  function loadPicture(record, urls, branches) {","  function loadPicture(record, urls, branches) {\n    if(record.video&&record.file?.cloudFile)return Promise.resolve(remoteVideo(record));")
+    replace("      db = await connect();","      db = await connect().catch(e=>{if(!trialIdentity)throw e;memoryOnly=true;return {close(){}}});")
+    start=page.index("      const tx = db.transaction(['state','media','tracks'],'readonly');",page.index('  async function restore() {',page.index('const localWorkspace =')))
+    end=page.index("      if (!saved) return false;",start)
+    replace(page[start:end],"      const [saved,pictures,songs]=await accountRead();\n")
+    replace('        await commit(data);','        await accountCommit(data);')
+    replace("    status = next;\n    const elements = document.querySelectorAll('[data-workspace-status]');",
+            "    if(syncText&&trialIdentity&&['ready','saved'].includes(next))labels[next]=syncText;\n    status = next;\n    const elements = document.querySelectorAll('[data-workspace-status]');")
+    start=page.index('  async function pack(value,budget,depth=0)')
+    end=page.index("  window.addEventListener('pagehide',()=>{schedule();flush()});",start)
+    replace(page[start:end],SCRIPT+'\n')
+    replace("  return {historyChannel,openHistory,remember,restore,schedule,flush,markup,trialLink,verifyAccount};",
+            "  return {historyChannel,openHistory,remember,restore,schedule,flush,markup,trialLink,verifyAccount,syncedStart};")
+    replace(' render();tick();industryGallery.openFromLink();',' localWorkspace.syncedStart();render();tick();industryGallery.openFromLink();')
+    replace("main.textContent='素材加载失败，请用新版 Edge 或 Chrome 打开完整 HTML 文件。'",
+            "document.body.innerHTML='<p style=\"padding:24px\">账号数据暂时无法读取，已暂停同步，未覆盖原数据。<a href=\"/\">重新加载</a></p>';")
+    replace("return trialIdentity ? B('trialHome','我的账号','shop',classes) : '';",
+            "return trialIdentity ? B('trialHome',window.TRIAL_USER?.shared?'共享账号 lyz':'我的账号','shop',classes) : '';")
+    replace("    if(page==='account')return;\n    const previous=page,wasChat", """    if(window.TRIAL_USER?.shared){
+      pop('共享账号 lyz','<p>作品、门店和素材会同步到这个账号。任何访问此网址的人都能查看和修改共享内容，请勿上传隐私资料。</p><p>'+esc(syncText)+'</p><a href="/login" target="_blank" rel="noopener" class="btn wide">登录管理账号</a>');
+      return;
+    }
+    if(page==='account')return;
+    const previous=page,wasChat""")
+    return enhance(page)
+
+def enhance(page):
+    def replace(before,after):
+        nonlocal page
+        if page.count(before)!=1:raise RuntimeError(before[:65])
+        page=page.replace(before,after)
+    # Share one hydration path between initial restore and live account updates.
+    start=page.index('      media = loadedPictures;',page.index('  async function restore() {',page.index('const localWorkspace =')))
+    end=page.index("      setStatus('saved');",start)
+    hydrate=page[start:end]
+    replace(hydrate,'      applyAccount(saved,state,branches,selectedStore,pictures,songs,loadedPictures,loadedTracks);\n')
+    replace("const syncRoot='/api/trial/sync/'", "function applyAccount(saved,state,branches,selectedStore,pictures,songs,loadedPictures,loadedTracks){\n"+hydrate+"}\n"+QUEUE+"\nconst syncRoot='/api/trial/sync/'")
+    replace(" window.lanScreen?.watch(lanPlaylist);"," localWorkspace.watchQueue();\n if(!window.TRIAL_USER?.shared)window.lanScreen?.watch(lanPlaylist);")
+    replace("(window.lanScreen&&activeStoreId>=types.length?", """(window.TRIAL_USER?.shared?'<p class="sm muted">共享播单自动同步 · <a href="/login" target="_blank" rel="noopener">登录管理账号</a> 后可管理广告机播放链接</p>':window.lanScreen&&activeStoreId>=types.length?""")
+    replace("bar(H('播放列表'),B('choose','添加视频','plus','link'))", """bar(H('播放列表'),'<div class="row" style="flex-wrap:wrap;gap:6px"><button type="button" class="link" data-fetch-queue>获取最新数据</button>'+B('choose','添加视频','plus','link')+'</div>')""")
+    replace("B('selectStore','切换门店','shop','btn wide')+B('project'", """B('selectStore','切换门店','shop','btn wide')+localWorkspace.layoutButton()+B('project'""")
+    replace('verifyAccount,syncedStart};','verifyAccount,syncedStart,watchQueue,layoutButton};')
+    replace('<head>', """<head><script>
+    try {
+      const mode=localStorage.getItem('merchant-layout');
+      if(['/','/index.html','/latest'].includes(location.pathname)&&['desktop','mobile'].includes(mode))
+        location.replace('/latest/'+mode+location.search+location.hash);
+    }catch{}
+    </script>""")
+    return page
