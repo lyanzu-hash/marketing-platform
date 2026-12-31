@@ -1,0 +1,41 @@
+services:
+  app:
+    image: merchant-github:${MERCHANT_REV:?Set MERCHANT_REV}
+    env_file: trial.env
+    environment:
+      MERCHANT_HTTP_WORKSPACE: "1"
+      TRIAL_PUBLIC_ORIGIN: "http://${TRIAL_DOMAIN:?Set TRIAL_DOMAIN in trial.env}"
+      MERCHANT_VOICE_MODELS: /models
+    volumes:
+      - pilot-data:/state
+      - ./backups:/exports
+      - ${MERCHANT_VOICE_MODELS:-./voice-models}:/models:ro
+      - ./http-private:/run/merchant-private:ro
+      - ${MERCHANT_RELEASE:?Set MERCHANT_RELEASE}/web-speed:/srv/merchant/web_speed:ro
+    ports:
+      - "127.0.0.1:18767:8767"
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 120s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os,http.client;
+          c=http.client.HTTPConnection('127.0.0.1',8767,timeout=4);
+          c.request('GET','/healthz',headers={'Host':os.environ['TRIAL_DOMAIN'],'X-Forwarded-Proto':'http'});
+          exit(0 if c.getresponse().status==200 else 1)
+      interval: 30s
+      timeout: 7s
+      retries: 3
+      start_period: 30s
+    logging:
+      options:
+        max-size: "8m"
+        max-file: "3"
+volumes:
+  pilot-data:

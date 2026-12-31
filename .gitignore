@@ -8,6 +8,9 @@ __pycache__/
 # Local trial state: accounts, workspaces, generated media, and local keys
 trial-data/
 trial.env
+http-private/
+trial_server_http.py
+compose.update.yaml
 .env
 .env.*
 !.env.example

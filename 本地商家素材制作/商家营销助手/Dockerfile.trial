@@ -45,6 +45,12 @@ COPY 本地商家素材制作/商家营销助手/runtime.py \
      本地商家素材制作/商家营销助手/AI商家营销_移动端交互Demo_V2.html ./
 COPY outputs/商家营销助手_简版方案与原型/PC端_商家营销助手.html \
      outputs/商家营销助手_简版方案与原型/手机端_商家营销助手.html ./latest-demo/
+COPY 本地商家素材制作/商家营销助手/deepseek_setup.py \
+     本地商家素材制作/商家营销助手/image_key_setup.py \
+     本地商家素材制作/商家营销助手/lan_server.py \
+     本地商家素材制作/商家营销助手/安装声音模型.py \
+     本地商家素材制作/商家营销助手/安装语音识别模型.py ./
+COPY 本地商家素材制作/商家营销助手/music/ ./music/
 USER pilot
 ENTRYPOINT ["python", "trial_server.py","--data-dir","/state/live"]
 CMD ["serve","--bind","0.0.0.0","--port","8767"]

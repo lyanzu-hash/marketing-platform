@@ -27,9 +27,9 @@ def apply(page):
     replace("main.textContent='素材加载失败，请用新版 Edge 或 Chrome 打开完整 HTML 文件。'",
             "document.body.innerHTML='<p style=\"padding:24px\">账号数据暂时无法读取，已暂停同步，未覆盖原数据。<a href=\"/\">重新加载</a></p>';")
     replace("return trialIdentity ? B('trialHome','我的账号','shop',classes) : '';",
-            "return trialIdentity ? B('trialHome',window.TRIAL_USER?.shared?'共享账号 lyz':'我的账号','shop',classes) : '';")
+            "return trialIdentity ? B('trialHome',window.TRIAL_USER?.shared?'共享账号 '+esc(window.TRIAL_USER.username):'我的账号','shop',classes) : '';")
     replace("    if(page==='account')return;\n    const previous=page,wasChat", """    if(window.TRIAL_USER?.shared){
-      pop('共享账号 lyz','<p>作品、门店和素材会同步到这个账号。任何访问此网址的人都能查看和修改共享内容，请勿上传隐私资料。</p><p>'+esc(syncText)+'</p><a href="/login" target="_blank" rel="noopener" class="btn wide">登录管理账号</a>');
+      pop('共享账号','<p>作品、门店和素材会同步到这个账号。任何访问此网址的人都能查看和修改共享内容，请勿上传隐私资料。</p><p>'+esc(syncText)+'</p><a href="/login" target="_blank" rel="noopener" class="btn wide">登录管理账号</a>');
       return;
     }
     if(page==='account')return;

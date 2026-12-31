@@ -1,0 +1,28 @@
+# Install only on a new host. Set server_name and allow only trusted screen origins.
+map $upstream_http_content_security_policy $merchant3007_home_csp {
+    default $upstream_http_content_security_policy;
+    "~^(?<merchant_pre>.*)frame-ancestors 'none';(?<merchant_post>.*)$" "$merchant_pre$merchant_post";
+}
+
+server {
+    listen 3007;
+    server_name example.invalid;
+    client_max_body_size 180M;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
+    proxy_buffering off;
+    location = / {
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Content-Security-Policy;
+        add_header Content-Security-Policy "${merchant3007_home_csp}; frame-ancestors 'self'" always;
+        proxy_pass http://127.0.0.1:18767;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:18767;
+    }
+}

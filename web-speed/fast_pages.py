@@ -39,17 +39,14 @@ def validate_private(html):
             raise ValueError(old)
 
 FILMS=(HERE/'films.js').read_bytes()
-def private(body):
-    if not ASSETS or b'async function syncAccountFilms(){' not in body:
+def private(body, films):
+    if not ASSETS or not films:
         return body
-    start=body.index(b'async function syncAccountFilms(){')
-    end=body.index(b'   await syncAccountFilms();',start)+len(b'   await syncAccountFilms();')
-    meta=json.loads(re.search(rb'const films=(.*?);\r?\n',body[start:end])[1])
-    specs=[[10.1,1280,720],[10.1,864,496],[10.1,864,496],[15.1,1280,720],[10.1,1280,720]]
-    for f,spec in zip(meta,specs):
-        f['spec']=spec
-    js=FILMS.replace(b'__FILMS__',json.dumps(meta).encode())
-    body=body[:start]+js+b'\n async function scan(){'+body[end:]
+    meta=json.dumps(films).replace('<','\\u003c').encode()
+    js=FILMS.replace(b'__FILMS__',meta)
+    marker=b' async function scan(){'
+    if body.count(marker)!=1:raise ValueError('Missing film insertion point')
+    body=body.replace(marker,js+b'\n'+marker,1)
     for old,new in PRIVATE_EDITS:
         body=body.replace(old.encode(),new.encode(),1)
     return body
@@ -66,7 +63,7 @@ def page(handler,body,mime):
         # The server already selected a default layout from the device headers.
         default = 'mobile' if '手机版'.encode() in body.partition(b'</title>')[0] else 'desktop'
         return False, workspace_page.layout_entry(default)
-    body=private(body)
+    body=private(body,getattr(handler,'account_films',None))
     if b'merchant-workspace" content=' in body:
         body=workspace_page.apply(body.decode('utf-8')).encode('utf-8')
         if getattr(handler,'user',{}).get('shared'):

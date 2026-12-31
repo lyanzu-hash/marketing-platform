@@ -38,6 +38,10 @@ def validate_origin(public):
     if not public:
         return ''
     u = urlsplit(public)
+    if (os.getenv('MERCHANT_HTTP_WORKSPACE') == '1' and u.scheme == 'http'
+            and public == 'http://' + os.getenv('TRIAL_DOMAIN', '')
+            and re.fullmatch(r'[a-z0-9.-]+:3007', u.netloc)):
+        return public
     if (u.scheme != 'https' or u.path not in ('','/') or u.username is not None
             or not re.fullmatch(r'[a-z0-9.-]+(:[0-9]{1,5})?',u.netloc)
             or u.query or u.fragment):
@@ -115,10 +119,15 @@ def pilot_handler(app,db,public,ai_enabled):
         except TrialError as error:
             raise app.ModelError(str(error)) from None
     app.BRIDGE.before_request=meter
+    display = None
+    if public.startswith('http://'):
+        from web_speed import fast_pages, screen
+        fast_pages.prepare(runtime)
+        display = screen.Display(app, db, runtime, fast_pages)
     class Handler(app.Handler):
         server_version='MerchantPilot'
         sys_version=''
-        cookie_name='__Host-merchant_session' if public else 'merchant_pilot'
+        cookie_name='merchant_http_3007' if display else ('__Host-merchant_session' if public else 'merchant_pilot')
         lan_guest=False
         cookie_header=None
         def log_message(self,fmt,*args):
@@ -148,7 +157,7 @@ def pilot_handler(app,db,public,ai_enabled):
 
         def session_cookie(self,token):
             self.cookie_header=(self.cookie_name+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+
-                                str(SESSION_TTL if token else 0)+('; Secure' if public else ''))
+                                str(SESSION_TTL if token else 0)+('; Secure' if public.startswith('https://') else ''))
 
         def json_body(self,limit):
             length=int(self.headers.get('Content-Length','0'))
@@ -172,8 +181,8 @@ def pilot_handler(app,db,public,ai_enabled):
                     raise TrialError('需要明确的请求长度',400)
                 if self.headers.get_content_type()!='application/json':
                     raise TrialError('仅接受 JSON 请求',415)
-            if public and self.headers.get('X-Forwarded-Proto')!='https':
-                raise TrialError('请通过 HTTPS 网关访问',403)
+            if public and self.headers.get('X-Forwarded-Proto')!=urlsplit(public).scheme:
+                raise TrialError('网关协议不匹配',403)
 
         def allowed(self,path):
             try:
@@ -209,6 +218,8 @@ def pilot_handler(app,db,public,ai_enabled):
             jar.load(self.headers.get('Cookie',''))
             token=jar[self.cookie_name].value if self.cookie_name in jar else ''
             user=db.session(token) if token else None
+            if display and display.handle(self,path,post,user):
+                return False
             index = path in ('/', '/index.html')
             if not user:
                 open_editor = (path in runtime.LATEST_DEMO_PAGES and
@@ -524,6 +535,12 @@ def pilot_handler(app,db,public,ai_enabled):
                 html=html.replace('试用版</small>','局域网共享</small>').replace('<form method="post" id="tr-auth"', '<p style="font-size:13px;color:#75551a">仅限可信内网，连接未加密。请使用专用密码，勿上传敏感素材。</p><form method="post" id="tr-auth"')
             tag='<script>window.TRIAL_SETUP='+json.dumps(setup)+'</script>'
             self.send_page(html.replace('</head>',tag+'</head>',1).encode())
+
+        def send_page(self,body,mime='text/html; charset=utf-8'):
+            if display and mime.startswith('text/html') and b'const generatedWorks=(()=>{' in body:
+                sent,body=fast_pages.page(self,body,mime)
+                if sent:return
+            return super().send_page(body,mime)
 
         def workspace_page(self, path):
             import deepseek_text as ds
