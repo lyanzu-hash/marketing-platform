@@ -30,7 +30,8 @@ window.addEventListener('click',async e=>{
       if(!await window.flushTrialWorkspace()||pending||saving||dirty)return toast('有未同步的修改，保存成功后再切换');
       sessionStorage.setItem('layout-route:'+trialIdentity,JSON.stringify({store:activeStoreId,page}));
       localStorage.setItem('merchant-layout',mode);
-      location.assign('/latest/'+mode);
+      if(location.pathname==='/')location.reload();
+      else location.replace('/'+location.search+location.hash);
       return;
     }
     button.textContent='获取中…';

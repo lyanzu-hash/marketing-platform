@@ -52,11 +52,37 @@ def enhance(page):
     replace("bar(H('播放列表'),B('choose','添加视频','plus','link'))", """bar(H('播放列表'),'<div class="row" style="flex-wrap:wrap;gap:6px"><button type="button" class="link" data-fetch-queue>获取最新数据</button>'+B('choose','添加视频','plus','link')+'</div>')""")
     replace("B('selectStore','切换门店','shop','btn wide')+B('project'", """B('selectStore','切换门店','shop','btn wide')+localWorkspace.layoutButton()+B('project'""")
     replace('verifyAccount,syncedStart};','verifyAccount,syncedStart,watchQueue,layoutButton};')
-    replace('<head>', """<head><script>
-    try {
-      const mode=localStorage.getItem('merchant-layout');
-      if(['/','/index.html','/latest'].includes(location.pathname)&&['desktop','mobile'].includes(mode))
-        location.replace('/latest/'+mode+location.search+location.hash);
-    }catch{}
-    </script>""")
     return page
+
+
+def layout_entry(default):
+    # Load the complete app as same-origin data. Only this small entry document
+    # is navigated to by the display, so the app's frame restrictions stay intact.
+    return """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>商家营销助手</title></head><body>
+<div id="error" hidden>页面加载失败，<button onclick="location.reload()">重新加载</button></div>
+<script>
+(async function(){
+  let mode='__DEFAULT__';
+  try {
+    const saved=localStorage.getItem('merchant-layout');
+    if(saved==='desktop'||saved==='mobile')mode=saved;
+  }catch{}
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),30000);
+  try {
+    const response=await fetch('/latest/'+mode,{
+      mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal
+    });
+    if(!response.ok)throw Error('layout unavailable');
+    const html=await response.text();
+    if(!html.includes('name="merchant-workspace"'))throw Error('invalid layout');
+    document.open();
+    document.write(html);
+    document.close();
+  }catch{
+    document.getElementById('error').hidden=false;
+  }finally{clearTimeout(timer)}
+})();
+</script></body></html>""".replace('__DEFAULT__',default).encode('utf-8')
