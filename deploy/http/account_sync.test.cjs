@@ -148,3 +148,22 @@ test('shared screen controls track remote activation and revocation without sign
   await tick();
   assert.deepEqual(buttons,['获取播放链接']);
 });
+
+test('home opens before image downloads and duplicate reads share one response',async()=>{
+  const server=cloud(),tab=openTab(new Map(),server);
+  const file={cloudFile:'a'.repeat(64),type:'image/png',size:3,name:'sample.png'};
+  server.data.media=[{file,video:false},{file,video:false}];
+  const [,pictures]=await tab.api.accountRead();
+  assert.equal(pictures.length,2);
+  assert.deepEqual(tab.requests,[['/api/trial/sync/state','GET']]);
+  assert.equal(pictures[0].file.cloudFile,file.cloudFile);
+  const obtain=vm.runInContext('obtain',tab.ctx);
+  let reads=0;
+  tab.ctx.File=require('node:buffer').File;
+  tab.ctx.fetch=async()=>{reads++;return {ok:true,blob:async()=>new Blob(['abc'])}};
+  const [one,two]=await Promise.all([obtain(file),obtain({...file,name:'second.png'})]);
+  assert.equal(reads,1);
+  assert.equal(await one.text(),'abc');
+  assert.equal(two.name,'second.png');
+  await assert.rejects(obtain({...file,size:7}),/素材不完整/);
+});

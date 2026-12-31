@@ -66,7 +66,7 @@ async function pullQueue(manual){
   if(manual&&dirty)await pushAccount();
   const base=version;
   const blocked=()=>!onQueue()||store!==activeStoreId||base!==version||dirty||upload||
-    syncConflict||pending||saving||modal.open||status==='unavailable';
+    syncConflict||pending||saving||modal.open||document.querySelector('dialog[open]')||status==='unavailable';
   const wait='本机有操作进行中，稍后再试';
   if(blocked())return wait;
   if(!manual){

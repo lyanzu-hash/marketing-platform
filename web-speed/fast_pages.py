@@ -17,7 +17,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 PREFIX = '/demo-assets/'
-MIME = {'webp':'image/webp','mp4':'video/mp4','mp3':'audio/mpeg','m4a':'audio/mp4','pcm':'application/octet-stream','png':'image/png'}
+MIME = {'css':'text/css; charset=utf-8','webp':'image/webp','mp4':'video/mp4','mp3':'audio/mpeg','m4a':'audio/mp4','pcm':'application/octet-stream','png':'image/png'}
 URL = re.compile(r'data:(image/webp|image/png|video/mp4|audio/mpeg);base64,([A-Za-z0-9+/=]+)')
 ASSETS = {}
 TEMP = None
@@ -93,6 +93,8 @@ def split(html, folder):
         path = folder/key
         if not path.exists():
             path.write_bytes(raw)
+            if ext=='css':
+                path.with_suffix('.css.gz').write_bytes(gzip.compress(raw,mtime=0))
         ASSETS[PREFIX+key] = (path,MIME[ext])
         return PREFIX+key
 
@@ -113,6 +115,14 @@ def split(html, folder):
             raise ValueError('页面构建标记不匹配 '+source[:55])
         html=html.replace(source,target)
 
+    # Cache only the static base stylesheet, before user-specific injection.
+    def stylesheet(match):
+        css=match[1]
+        if 'url(' in css or '@import' in css:
+            return match[0]
+        url=put(css.encode('utf8'),'css')
+        return '<link rel="stylesheet" href="'+url+'">'
+    html=re.sub(r'<style>([^<]{30000,})</style>',stylesheet,html,count=1)
     html=URL.sub(data_url,html)
     banks=re.search(r'const filmBank=(.+?),tuneBank=(.+?);\r?\n',html)
     def bank(b,ext):
@@ -163,11 +173,12 @@ def prepare(runtime):
     if TEMP: return
     TEMP=tempfile.TemporaryDirectory(prefix='merchant-public-')
     folder=Path(TEMP.name)
+    media = runtime.read_demo_media(runtime.LATEST_DEMO_DIR) if (runtime.LATEST_DEMO_DIR/'demo-media.js').is_file() else None
     for name in set(runtime.LATEST_DEMO_PAGES.values()):
         file=runtime.LATEST_DEMO_DIR/name
         if file.is_file():
             try:
-                body=split(file.read_text('utf-8'),folder)
+                body=split(runtime.read_demo(file,media),folder)
                 validate_private(body)
             except (ValueError,IndexError,AttributeError,TypeError) as exc:
                 print("Demo format changed, serving original pages:",type(exc).__name__,flush=True)
@@ -181,6 +192,9 @@ def asset(handler,path):
         handler.send_error(404)
         return False
     file,mime=ASSETS[path]
+    css=file.suffix=='.css'
+    compressed=css and not handler.headers.get('Range') and re.search(r'(?:^|,)\s*gzip\s*(?:,|$)',handler.headers.get('Accept-Encoding',''))
+    if compressed:file=file.with_suffix('.css.gz')
     size=file.stat().st_size
     start,end=0,size-1
     match=re.fullmatch(r'bytes=(\d+)-(\d*)',handler.headers.get('Range',''))
@@ -193,6 +207,8 @@ def asset(handler,path):
             handler.end_headers()
             return False
     handler.send_response(206 if match else 200)
+    if css:handler.send_header('Vary','Accept-Encoding')
+    if compressed:handler.send_header('Content-Encoding','gzip')
     handler.send_header('Accept-Ranges','bytes')
     if match: handler.send_header('Content-Range',f'bytes {start}-{end}/{size}')
     handler.send_header('Content-Length',str(end-start+1))

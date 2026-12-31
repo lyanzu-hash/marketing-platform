@@ -3,52 +3,196 @@
 <title>门店轮播</title>
 <style>
 body{margin:0;background:black;color:#eee;font:18px sans-serif}
-video,main{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}
-main{display:flex;align-items:center;justify-content:center}
+video,canvas,main{position:fixed;top:0;left:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+video{opacity:0;background:black}
+video::-webkit-media-controls,video::-webkit-media-controls-start-playback-button{display:none!important}
+canvas{z-index:3;opacity:0;background:black;transition:opacity .22s ease-out}
+canvas.hold{opacity:1;transition:none}
+main{z-index:4;display:flex;align-items:center;justify-content:center;pointer-events:auto}
 </style>
-<video playsinline webkit-playsinline autoplay></video><main>正在连接门店…</main>
+<video playsinline webkit-playsinline preload="auto"></video>
+<video playsinline webkit-playsinline preload="auto" muted></video>
+<canvas aria-hidden="true"></canvas><main>正在连接门店…</main>
 <script>
-var base=location.pathname.replace(/\/$/,'')+'/',v=document.querySelector('video'),label=document.querySelector('main');
-var list=[],current='',retry,last=Date.now(),sound=true;
+var base=location.pathname.replace(/\/$/,'')+'/',videos=document.querySelectorAll('video');
+var v=videos[0],standby=videos[1],cover=document.querySelector('canvas'),label=document.querySelector('main');
+var list=[],current='',retry,last=Date.now(),sound=true,serial=0,shown=false,blocked=false;
+var fade=null,alarm;
+function schedule(){
+  clearTimeout(alarm);
+  if(!shown||fade||list.length<2||!isFinite(v.duration)||v.paused)return;
+  var remaining=v.duration-v.currentTime;
+  var lead=Math.min(.5,v.duration/3,isFinite(standby.duration)?standby.duration/3:.5);
+  if(remaining>lead+.008){
+    alarm=setTimeout(schedule,Math.max(16,(remaining-lead)*1000));
+  }else if(standby.readyState>=3)beginFade(lead);
+}
+function cancelFade(){
+  if(!fade)return;
+  var incoming=standby;
+  fade=null;
+  incoming.pause();incoming.muted=true;incoming.style.opacity='0';
+  if(incoming.readyState)incoming.currentTime=0;
+  v.volume=1;
+}
+function beginFade(seconds){
+  if(fade||!shown||list.length<2||standby.key!==following())return;
+  clearTimeout(alarm);
+  var incoming=standby, outgoing=v;
+  var f=fade={seconds:seconds};
+  incoming.style.zIndex='2';outgoing.style.zIndex='1';
+  incoming.volume=0;incoming.muted=!sound;
+  function blend(){
+    if(fade!==f)return;
+    if(incoming.readyState<2||incoming.paused){
+      if(incoming.ended||incoming.error){cancelFade();if(outgoing.ended)next()}
+      else requestAnimationFrame(blend);
+      return;
+    }
+    // Keep the outgoing layer opaque underneath. Follow decoded media time
+    // so a buffering incoming clip cannot fade the only available frame away.
+    var t=Math.min(1,incoming.currentTime/f.seconds);
+    var mix=t*t*(3-2*t);
+    incoming.style.opacity=String(mix);
+    incoming.volume=mix;outgoing.volume=1-mix;
+    if(t<1){requestAnimationFrame(blend);return}
+    fade=null;serial++;last=Date.now();
+    v=incoming;standby=outgoing;current=v.key;
+    standby.pause();standby.muted=true;standby.style.opacity='0';
+    standby.currentTime=0;
+    preload();
+  }
+  function start(){
+    var p=incoming.play();
+    if(p)p.then(function(){if(fade===f)requestAnimationFrame(blend)},function(e){
+      if(fade!==f)return;
+      if(e.name==='NotAllowedError'&&!incoming.muted){sound=false;incoming.muted=true;start();return}
+      cancelFade();
+      if(outgoing.ended)switchTo(following());
+    });
+    else requestAnimationFrame(blend);
+  }
+  start();
+}
+function prepare(el,key){
+  if(el.key===key&&!el.error){
+    if(key&&el.ended)el.currentTime=0;
+    return;
+  }
+  el.pause();el.muted=true;el.style.opacity='0';el.key=key;
+  if(key)el.src=base+key;
+  else el.removeAttribute('src');
+  el.load();
+}
+function following(){
+  return list[(list.indexOf(current)+1)%list.length];
+}
+function preload(){
+  if(fade){
+    if(list.length>1&&standby.key===following())return;
+    cancelFade();
+  }
+  v.loop=list.length===1;
+  prepare(standby,list.length>1?following():'');
+  schedule();
+}
+// Save just the outgoing frame. Video playback itself stays hardware accelerated.
+function holdFrame(){
+  if(!shown||!v.videoWidth||!v.videoHeight)return;
+  try{
+    var scale=Math.min(1,1920/Math.max(v.videoWidth,v.videoHeight));
+    cover.width=Math.round(v.videoWidth*scale);
+    cover.height=Math.round(v.videoHeight*scale);
+    cover.getContext('2d').drawImage(v,0,0,cover.width,cover.height);
+    cover.className='hold';
+  }catch(e){cover.className=''}
+}
+function reveal(id){
+  if(id!==serial||shown||v.paused||v.readyState<2)return;
+  shown=true;last=Date.now();
+  v.style.opacity='1';cover.className='';label.textContent='';
+  preload();
+}
 function play(){
-  var key=current;
-  v.muted=!sound;
+  var id=serial;
+  blocked=false;v.muted=!sound;
   var p=v.play();
   if(p)p.catch(function(e){
-    if(key!==current||e.name==='AbortError')return;
+    if(id!==serial||e.name==='AbortError'||v.error)return;
     if(sound&&e.name==='NotAllowedError'){sound=false;play()}
-    else label.textContent='轻触屏幕开始播放';
+    else{blocked=true;label.textContent='轻触屏幕开始播放'}
   });
 }
 function switchTo(key){
-  clearTimeout(retry);
-  current=key;last=Date.now();
-  if(!key){v.pause();v.removeAttribute('src');v.load();return}
-  v.src=base+key;play();
+  clearTimeout(retry);clearTimeout(alarm);cancelFade();
+  serial++;last=Date.now();blocked=false;
+  if(!key){
+    current='';shown=false;cover.className='';
+    prepare(v,'');prepare(standby,'');return;
+  }
+  holdFrame();
+  v.pause();v.muted=true;v.style.opacity='0';
+  var old=v;v=standby;standby=old;
+  current=key;shown=false;
+  prepare(v,key);v.volume=1;v.style.zIndex='1';
+  v.loop=list.length===1;
+  play();
 }
-function next(){if(list.length)switchTo(list[(list.indexOf(current)+1)%list.length])}
-v.onended=next;
-v.onerror=function(){if(current){clearTimeout(retry);retry=setTimeout(next,3000)}};
-v.ontimeupdate=function(){last=Date.now()};
-v.onplaying=function(){label.textContent=''};
+function next(){if(list.length)switchTo(following())}
+function bind(el){
+  el.oncanplay=function(){if(el===standby)schedule()};
+  el.onended=function(){
+    if(el!==v||!el.ended||fade)return;
+    if(list.length>1&&standby.readyState>=2&&!standby.error)beginFade(.5);
+    else next();
+  };
+  el.onerror=function(){
+    if(el!==v||!current||!el.error)return;
+    clearTimeout(retry);retry=setTimeout(next,1200);
+  };
+  el.ontimeupdate=function(){
+    if(el===v&&!el.paused){
+      last=Date.now();
+      if(!shown&&el.currentTime>0)reveal(serial);
+      else if(!fade&&el.duration-el.currentTime<=.51)schedule();
+    }
+  };
+  el.onplaying=function(){
+    if(el!==v||!current)return;
+    blocked=false;label.textContent='';
+    var id=serial;
+    if(el.requestVideoFrameCallback){
+      el.requestVideoFrameCallback(function(){reveal(id)});
+      setTimeout(function(){reveal(id)},220);
+    }else requestAnimationFrame(function(){reveal(id)});
+  };
+}
+bind(v);bind(standby);
 document.onclick=function(){
-  if(current){sound=true;play()}
+  if(current){sound=true;if(fade){v.muted=false;standby.muted=false}else if(!v.ended)play()}
   var el=document.documentElement,fn=el.requestFullscreen||el.webkitRequestFullscreen;
   if(fn&&!document.fullscreenElement)fn.call(el);
 };
 function poll(){
   var x=new XMLHttpRequest();
   x.open('GET',base+'list');x.timeout=7000;
+  x.setRequestHeader('Cache-Control','no-cache');
   x.onloadend=function(){
+    setTimeout(poll,5000);
     if(x.status===404||x.status===200){
-      list=x.status===404?[]:JSON.parse(x.responseText);
+      var updated;
+      try{updated=x.status===404?[]:JSON.parse(x.responseText)}catch(e){return}
+      if(!Array.isArray(updated))return;
+      list=updated;
       if(!list.length){
         if(current)switchTo('');
         label.textContent=x.status===404?'播放链接已停用':'等待门店添加视频';
-      }else if(list.indexOf(current)<0)switchTo(list[0]);
-      else if(Date.now()-last>18000)next();
+      }else if(list.indexOf(current)<0){
+        if(current){shown=false;cover.className=''}
+        switchTo(list[0]);
+      }else if(!blocked&&Date.now()-last>18000)next();
+      else if(shown)preload();
     }else if(!current)label.textContent='连接中断，正在重试…';
-    setTimeout(poll,5000);
   };
   x.send();
 }

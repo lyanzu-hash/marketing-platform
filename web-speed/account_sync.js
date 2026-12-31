@@ -33,15 +33,59 @@ function sourceUrl(file){
   if(!/^[0-9a-f]{64}$/.test(file.cloudFile))throw Error('文件编号不正确');
   return syncRoot+'file/'+trialIdentity+'/'+file.cloudFile;
 }
+// File hashes are immutable. Share in-flight reads without caching account state.
+const readingFiles=new Map();
 async function obtain(ref){
   if(!ref?.cloudFile)return ref;
-  const res=await fetch(sourceUrl(ref),{cache:'no-store'});
-  if(!res.ok)throw Error('无法下载素材');
-  const blob=await res.blob();
+  const url=sourceUrl(ref);
+  if(!readingFiles.has(url)){
+    const task=fetch(url,{cache:'no-store'}).then(res=>{
+      if(!res.ok)throw Error('无法下载素材');
+      return res.blob();
+    }).finally(()=>readingFiles.delete(url));
+    readingFiles.set(url,task);
+  }
+  const blob=await readingFiles.get(url);
   if(blob.size!==ref.size)throw Error('素材不完整');
   const file=new File([blob],ref.name||'素材',{type:ref.type});
   syncFiles.set(file,ref);
   return file;
+}
+// Keep original cloud references in snapshots until the bytes have been decoded.
+// The home and works screens can render from metadata and existing posters.
+function remotePicture(record){
+  const src=sourceUrl(record.file);
+  return {...record,src,poster:src,el:new Image()};
+}
+function updatePhotoCard(m,failed=false){
+  if(page!=='materials')return;
+  const i=media.indexOf(m);
+  if(i<0)return;
+  const card=main.querySelector('[data-act="viewOriginal:'+i+'"]')?.closest('.library-clip');
+  if(!card)return;
+  const label=card.querySelector('small');
+  if(label)label.textContent=(personalImage.isGenerated(m)?'AI 生图 · ':'')+
+    (failed?'照片 · 点击重试':mediaLabel(m));
+  if(!failed)card.querySelector('img').src=m.poster;
+}
+async function warmPictures(){
+  const rows=media;
+  const groups=new Map();
+  for(const m of rows){
+    if(m.video||!m.file?.cloudFile)continue;
+    const key=m.file.cloudFile;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(m);
+  }
+  const pendingImages=[...groups.values()].sort((a,b)=>
+    Number(b.some(m=>m.branch===activeStoreId))-Number(a.some(m=>m.branch===activeStoreId)));
+  async function worker(){
+    while(pendingImages.length&&rows===media){
+      const batch=pendingImages.shift();
+      await Promise.allSettled(batch.map(loadOriginal));
+    }
+  }
+  await Promise.all([worker(),worker(),worker()]);
 }
 function remoteVideo(record){
   const ref=record.file;
@@ -61,13 +105,23 @@ function remoteVideo(record){
   return {...record,src,el};
 }
 const loadingMedia=new Map();
-async function localFile(i){
-  const m=media[i];
+function localFile(i){return loadOriginal(media[i])}
+async function loadOriginal(m){
   if(!m?.file?.cloudFile)return;
   if(!loadingMedia.has(m))loadingMedia.set(m,(async()=>{
-    const file=await obtain(m.file);
-    const loaded=await loadPicture({...m,file},[],new Map());
-    Object.assign(m,loaded);
+    const urls=[];
+    try{
+      const file=await obtain(m.file);
+      const loaded=await loadPicture({...m,file},urls,new Map());
+      if(!media.includes(m)){urls.forEach(url=>URL.revokeObjectURL(url));return}
+      Object.assign(m,{file:loaded.file,src:loaded.src,poster:loaded.poster,el:loaded.el});
+    }catch(error){
+      urls.forEach(url=>URL.revokeObjectURL(url));
+      if(!m.video)updatePhotoCard(m,true);
+      throw error;
+    }
+    if(!m.video)updatePhotoCard(m);
+    if(!m.video&&(page==='queue'||page==='edit')&&current)refreshPlayer(true);
   })().finally(()=>loadingMedia.delete(m)));
   return loadingMedia.get(m);
 }
@@ -170,6 +224,7 @@ async function fileReference(file,video){
 // someone else's pending changes, even when both use the same IndexedDB.
 const draftKey='draft-'+Date.now()+'-'+historyId();
 let backupKeys=[];
+const recoveryKey='sync-recovery:'+trialIdentity;
 async function findBackups(){
   if(memoryOnly)return;
   const keys=await new Promise((resolve,reject)=>{
@@ -208,7 +263,7 @@ window.addEventListener('click',async event=>{
       link.href=URL.createObjectURL(file);link.download=file.name||(i<0?'工作区记录.json':'素材');
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);return;
     }
-    const download=(n,label)=>'<button class="btn wide" data-local-copy="'+Number(b.dataset.localCopy)+'" data-copy-file="'+n+'">'+esc(label)+'</button>';
+    const download=(n,label)=>'<button class="btn wide" data-local-copy="'+Number(b.dataset.localCopy)+'" style="white-space:normal;overflow-wrap:anywhere;height:auto" data-copy-file="'+n+'">'+esc(label)+'</button>';
     pop('本机副本 · 只读',item.state.branches.map(([,s])=>'<p>'+esc(s.shop)+' · '+s.worklist.length+' 个作品 · '+s.queues.length+' 条轮播</p>').join('')+
       download(-1,'下载工作区记录（不含原文件）')+
       files.map((f,i)=>f?download(i,'下载 '+(f.name||'素材 '+(i+1))):'').join('')+backupButton());
@@ -233,16 +288,27 @@ function flagConflict(){
   b.id='syncConflict';b.className='btn';
   b.style='position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:99999;background:white;white-space:nowrap';
   b.textContent='保留本机副本并获取最新数据';
-  b.onclick=async()=>{
+  const recover=async automatic=>{
     if(!dirty||memoryOnly)return toast('本机存储不可用，请勿关闭页面');
     try{
       if(!await flush())throw Error();
       const saved=await read(db.transaction('state').objectStore('state'),draftKey);
       if(!saved||saved.ticket!==dirty.ticket||pending||saving)throw Error();
+      // Only reload automatically when the editor is idle and the draft is durable.
+      if(automatic&&!idleForRecovery())return;
+      try{sessionStorage.setItem(recoveryKey,draftKey)}catch{if(automatic)return}
       readyForSync=false;location.reload();
     }catch{toast('无法确认副本已保存，请勿关闭页面')}
   };
+  function idleForRecovery(){
+    return readyForSync&&!memoryOnly&&!saving&&!pending&&!document.hidden&&
+      syncViews.includes(page)&&!playing&&!modal.open&&!document.querySelector('dialog[open]')&&!workManager.active()&&
+      !document.querySelector('input:focus,textarea:focus,[contenteditable]:focus')&&
+      !portalHome.activeElement?.matches('input,textarea,[contenteditable]')&&Date.now()-lastInteraction>1800;
+  }
+  b.onclick=()=>recover(false);
   document.body.appendChild(b);
+  setTimeout(()=>{if(syncConflict&&idleForRecovery())recover(true)},2000);
 }
 async function pushAccount(){
   if(upload)return upload;
@@ -312,7 +378,8 @@ async function accountRead(){
     }
   }catch{}
   const load=async row=>{if(row.file?.cloudFile&&!row.video)row.file=await obtain(row.file)};
-  await Promise.all([...pictures,...songs].map(load));
+  const defer=state.page==='home'||state.page==='works';
+  await Promise.all((defer?songs:[...pictures,...songs]).map(load));
   return [{data:state,revision:version},pictures,songs];
 }
 function syncedStart(){
@@ -320,9 +387,24 @@ function syncedStart(){
   if(!db||status==='unavailable')throw Error('未能读取账号数据');
   readyForSync=true;
   syncedWorkspace=fingerprint(snapshot());
+  if(media.some(m=>!m.video&&m.file?.cloudFile)){
+    if(window.requestIdleCallback)window.requestIdleCallback(warmPictures,{timeout:500});
+    else setTimeout(warmPictures,60);
+  }
   syncLabel(syncScope+' · 已同步');
   setStatus('saved');
-  if(backupKeys.length)setTimeout(()=>toast('本机未同步副本可在「更多功能」中查看'),500);
+  try{
+    const recovered=sessionStorage.getItem(recoveryKey);
+    sessionStorage.removeItem(recoveryKey);
+    if(recovered&&backupKeys.includes(recovered)){
+      const note=document.createElement('button');
+      note.className='btn';note.dataset.localCopies='';
+      note.textContent='同步冲突，已保留本机修改 · 查看';
+      note.style='position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:99999;background:white';
+      document.body.appendChild(note);
+      setTimeout(()=>note.remove(),20000);
+    }
+  }catch{}
 }
 // Never replace an open dialog, an active edit or unsaved local work.
 const syncViews=['works','home','materials','store','store-products','generations','manual','mt'];
@@ -336,7 +418,7 @@ function refreshAccount(){
       if(result.version===version&&syncText==='暂时无法检查账号更新')syncLabel(syncScope+' · 已同步');
       return;
     }
-    if(syncViews.includes(page)&&!modal.open&&!playing&&!workManager.active()&&
+    if(syncViews.includes(page)&&!modal.open&&!document.querySelector('dialog[open]')&&!playing&&!workManager.active()&&
        !portalHome.activeElement?.matches('input,textarea,[contenteditable]')&&
        !document.querySelector('input:focus,textarea:focus,[contenteditable]:focus')&&
        Date.now()-lastInteraction>1800){
@@ -346,7 +428,7 @@ function refreshAccount(){
   }).catch(()=>{if(!dirty&&!syncConflict)syncLabel('暂时无法检查账号更新')}).finally(()=>checking=false);
 }
 if(trialIdentity){
-  window.addEventListener('online',()=>{pushAccount();refreshAccount()});
+  window.addEventListener('online',()=>{pushAccount();refreshAccount();if(readyForSync)warmPictures()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshAccount();watchQueue()}else flush().then(pushAccount)});
   document.addEventListener('input',()=>lastInteraction=Date.now(),true);
   setInterval(refreshAccount,4000);
@@ -354,7 +436,7 @@ if(trialIdentity){
   window.addEventListener('pageshow',refreshAccount);
   window.flushTrialWorkspace=async()=>{const ok=await flush();await pushAccount();return ok&&!dirty&&!syncConflict&&readyForSync};
   window.merchantCloud={
-    importWork,backupButton,
+    importWork,
     meta:()=>apiSync('meta'),
     upload:async()=>{
       schedule();

@@ -946,7 +946,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def send_latest_demo(self, path, workspace_owner=None, extra_head=b''):
         try:
-            body = (runtime.LATEST_DEMO_DIR / runtime.LATEST_DEMO_PAGES[path]).read_bytes()
+            body = runtime.read_demo(runtime.LATEST_DEMO_DIR / runtime.LATEST_DEMO_PAGES[path]).encode('utf8')
         except FileNotFoundError:
             return self.send_error(404, 'Latest Demo files are unavailable in this installation')
         if workspace_owner is not None:

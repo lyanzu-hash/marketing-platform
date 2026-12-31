@@ -17,7 +17,7 @@ RUNTIME_FILES = (
     "online_materials.py", "online-materials.html", "online-materials.js", "online-pcm.js",
     "AI商家营销_移动端交互Demo_V2.html", "editor_media.py", "privacy.html", "test_release_smoke.py", "test_cm_i2v.py", "test_frontend_contract.cjs", "test_p0_contract.cjs",
 )
-FRONTEND_FILES = ("PC端_商家营销助手.html", "手机端_商家营销助手.html")
+FRONTEND_FILES = ("PC端_商家营销助手.html", "手机端_商家营销助手.html", "demo-media.js")
 ENTRY = f"""# 商家营销助手 MVP 邀请试用
 
 从 `{RUNTIME.as_posix()}` 目录中的《商家试用部署.md》开始，按说明在本机试跑或在单台 Linux 主机部署。

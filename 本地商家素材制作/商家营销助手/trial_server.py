@@ -94,7 +94,10 @@ def pilot_handler(app,db,public,ai_enabled):
     if not ai_enabled:
         app.BRIDGE.models={}
     else:
-        if os.getenv('TRIAL_IMAGE_PROVIDER')=='openai':
+        if os.getenv('TRIAL_IMAGE_PROVIDER')=='workbench':
+            import workbench_images
+            workbench_images.install_trial_edit(app.BRIDGE)
+        elif os.getenv('TRIAL_IMAGE_PROVIDER')=='openai':
             app.BRIDGE.models['image_edit']={
                 'adapter':'images','url':'https://api.openai.com/v1/images/edits',
                 'model':'gpt-image-1.5','api_key_env':'OPENAI_API_KEY','mode':'multipart',

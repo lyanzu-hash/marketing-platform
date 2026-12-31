@@ -44,7 +44,8 @@ COPY 本地商家素材制作/商家营销助手/runtime.py \
      本地商家素材制作/商家营销助手/config.example.json \
      本地商家素材制作/商家营销助手/AI商家营销_移动端交互Demo_V2.html ./
 COPY outputs/商家营销助手_简版方案与原型/PC端_商家营销助手.html \
-     outputs/商家营销助手_简版方案与原型/手机端_商家营销助手.html ./latest-demo/
+     outputs/商家营销助手_简版方案与原型/手机端_商家营销助手.html \
+     outputs/商家营销助手_简版方案与原型/demo-media.js ./latest-demo/
 COPY 本地商家素材制作/商家营销助手/deepseek_setup.py \
      本地商家素材制作/商家营销助手/image_key_setup.py \
      本地商家素材制作/商家营销助手/lan_server.py \

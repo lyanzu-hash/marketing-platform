@@ -7,17 +7,22 @@ MANAGER=Path(__file__).with_name('work_manager.js').read_text('utf-8')
 
 def apply(page):
     page=page.replace('\r\n','\n')
+    # Carry the originating store through both single and batch photo edits.
+    page=page.replace("'/api/materials/edit',{confirmed:true,", "'/api/materials/edit',{confirmed:true,branchId:activeStoreId,")
     def replace(before,after):
         nonlocal page
         if page.count(before)!=1:raise RuntimeError('Workspace marker mismatch: '+before[:65])
         page=page.replace(before,after)
 
     replace("const identity = trialIdentity || 'standalone';","const identity = trialIdentity?'account-v2:'+trialIdentity:'standalone';")
-    replace("  function loadPicture(record, urls, branches) {","  function loadPicture(record, urls, branches) {\n    if(record.video&&record.file?.cloudFile)return Promise.resolve(remoteVideo(record));")
+    replace("  function loadPicture(record, urls, branches) {","  function loadPicture(record, urls, branches) {\n    if(record.file?.cloudFile)return Promise.resolve(record.video?remoteVideo(record):remotePicture(record));")
     replace("      db = await connect();","      db = await connect().catch(e=>{if(!trialIdentity)throw e;memoryOnly=true;return {close(){}}});")
     start=page.index("      const tx = db.transaction(['state','media','tracks'],'readonly');",page.index('  async function restore() {',page.index('const localWorkspace =')))
     end=page.index("      if (!saved) return false;",start)
     replace(page[start:end],"      const [saved,pictures,songs]=await accountRead();\n")
+    replace("function mediaLabel(m){let e=m.el;", "function mediaLabel(m){if(!m.video&&m.file?.cloudFile)return '照片 · 加载中…';let e=m.el;")
+    replace("""'<img class="thumb" src="'+m.poster+'" alt="">'+(m.video?I('play'):'')""",
+            """'<img class="thumb" '+(!m.video&&m.file?.cloudFile?'':'src="'+m.poster+'"')+' alt="">'+(m.video?I('play'):'')""")
     replace('        await commit(data);','        await accountCommit(data);')
     replace("    status = next;\n    const elements = document.querySelectorAll('[data-workspace-status]');",
             "    if(syncText&&trialIdentity&&['ready','saved'].includes(next))labels[next]=syncText;\n    status = next;\n    const elements = document.querySelectorAll('[data-workspace-status]');")
@@ -74,18 +79,31 @@ def enhance(page):
           (action==='selectStore'&&visible('.topbar .workspace-store, #switch'))||
           (action==='go:queue'&&visible('.pc-queue,.review-tabs [data-review="queue"]')))button.remove();
       }
-      pop('商家营销助手',tools.innerHTML+window.merchantCloud.backupButton());
+      pop('商家营销助手',tools.innerHTML);
     }""")
     replace('verifyAccount,syncedStart};','verifyAccount,syncedStart,watchQueue,layoutButton};')
     replace("pc.innerHTML=bottom.innerHTML;", """pc.innerHTML=bottom.innerHTML;
  pc.querySelector('[data-route="history"]').insertAdjacentHTML('afterend','<button type="button" class="pc-queue">'+I('tv')+'门店轮播</button>');
  pc.querySelector('.pc-queue').onclick=()=>go('queue');""")
     replace('<button data-review="queue">门店播放</button>', '<button data-review="queue">门店轮播</button>')
-    replace('function bindWorkspace(){', """const reviewWide=matchMedia('(min-width:801px)');
+    replace('function bindWorkspace(){', """const desktopShell=!document.title.includes('手机版');
+function sizeWorkspace(){
+  const w=window.innerWidth,h=window.innerHeight;
+  if(!w||!h)return;
+  let scale=1;
+  if(desktopShell&&'zoom' in homeHost.style){
+    scale=w<1100?w/1100:Math.max(1,Math.min(w/1600,h/900,2.5));
+  }
+  homeHost.style.zoom=String(scale);
+  homeHost.style.setProperty('--shell-height',Math.floor(h/scale)+'px');
+}
+sizeWorkspace();
+window.addEventListener('resize',sizeWorkspace);
+window.addEventListener('pageshow',sizeWorkspace);
 function positionReviewTabs(){
   const tabs=homeFind('.review-tabs'),parent=homeFind('.pcnav [data-route="history"]');
   if(!tabs||!parent)return;
-  const wide=reviewWide.matches&&!!homeFind('.layout.wide');
+  const wide=desktopShell&&!!homeFind('.layout.wide');
   const playback=homeFind('.pcnav .pc-queue');
   const inReview=page==='works'||page==='generations'||(page==='mt'&&mtTab>0);
   const standalone=wide&&page==='queue';
@@ -103,7 +121,7 @@ function positionReviewTabs(){
     homeFind('#view slot[name="workspace"]').before(tabs);
   }
 }
-reviewWide.addEventListener('change',positionReviewTabs);
+
 function bindWorkspace(){""")
     replace('tabs.hidden=!reviewing;', 'positionReviewTabs();')
     replace('portalHome.append(sharedStyle);', """sharedStyle.textContent += `
@@ -153,7 +171,24 @@ function bindWorkspace(){""")
       }
     }
     `;
-    portalHome.append(sharedStyle);""")
+    sharedStyle.textContent += `
+    .layout.wide .phone{height:var(--shell-height,100vh)!important;min-height:0!important;width:100%!important;max-width:none!important}
+    .layout.wide .phone .screen{height:100%;min-height:0}
+    .layout.wide .phone .screen #view.content{flex:1 1 0!important;min-height:0;overflow-y:auto!important}
+    .layout.wide .phone .topbar{top:0;left:0;height:var(--shell-height,100vh)!important;justify-content:flex-start!important}
+    .layout.wide .phone .topbar .head-left{flex:0 0 auto!important}
+    .layout.wide .phone .topbar .pcnav,.layout.wide .phone .topbar .pctools{display:flex!important;flex-direction:column;flex:0 0 auto;align-items:stretch;width:100%}
+    .layout:not(.wide) .phone{height:var(--shell-height,100vh);min-height:0;max-width:480px;width:100%}
+    @media(min-width:501px){.layout:not(.wide) .phone{height:min(910px,calc(var(--shell-height,100vh) - 32px))}}
+    `;
+    portalHome.append(sharedStyle);
+    if(desktopShell){
+      // Keep the desktop sidebar when explicitly selected on a narrow device.
+      for(const sheet of portalHome.querySelectorAll('style')){
+        const css=sheet.textContent.split('min-width:801px').join('min-width:0px').split('max-width:800px').join('max-width:0px');
+        if(css!==sheet.textContent)sheet.textContent=css;
+      }
+    }""")
     # Keep the two commercial text fields independent of shot prompts and rendering.
     replace("let manualScript=false,lastAdBrief='',customAdBrief=null;", "let manualScript=false,lastAdBrief='',customAdBrief=null,aiDraft=null;")
     replace("caps={vision:c.models?.vision===true", "caps={videoCopy:c.video_copy===true,vision:c.models?.vision===true")
@@ -199,6 +234,11 @@ def layout_entry(default):
 <script>
 (async function(){
   let mode='__DEFAULT__';
+  const w=window.innerWidth,h=window.innerHeight;
+  if(w&&h){
+    const landscapePhone=mode==='mobile'&&h<500&&w<1000;
+    mode=w>=801&&!landscapePhone?'desktop':'mobile';
+  }
   try {
     const saved=localStorage.getItem('merchant-layout');
     if(saved==='desktop'||saved==='mobile')mode=saved;

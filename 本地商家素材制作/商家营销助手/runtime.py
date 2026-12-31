@@ -1,5 +1,7 @@
 """Use project-local dependencies when installed by the desktop launcher."""
 import os
+import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -16,6 +18,28 @@ LATEST_DEMO_PAGES = {
     '/latest/desktop': 'PC端_商家营销助手.html',
     '/latest/mobile': '手机端_商家营销助手.html',
 }
+
+
+def read_demo(path, media=None):
+    """Expand shared offline media for the standalone server and HTTP splitter."""
+    html = path.read_text('utf8')
+    marker = '<script src="demo-media.js"></script>'
+    if marker not in html:
+        return html
+    if media is None:
+        media = read_demo_media(path.parent)
+    def value(match):
+        # Generated media values contain only base64 and MIME prefixes.
+        item = media[int(match[1])]
+        if html[match.start()-7:match.start()] == 'artURL(':
+            return "'" + item + "'"
+        return '"' + item + '"'
+    return re.sub(r'merchantDemoAssets\[(\d+)\]', value, html).replace(marker, '', 1)
+
+
+def read_demo_media(folder):
+    source = (folder/'demo-media.js').read_text('utf8')
+    return json.loads(source.split('=', 1)[1].strip().rstrip(';'))
 
 
 VIDEO_ENV = ('TRIAL_ENABLE_AI', 'MARKETING_VIDEO_KEY')

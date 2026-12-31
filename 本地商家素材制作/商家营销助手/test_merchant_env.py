@@ -59,6 +59,18 @@ class MerchantEnv(unittest.TestCase):
             self.assertTrue(workbench_images.install(SimpleNamespace(models={})))
         self.assertEqual(os.environ[workbench_images.ENV], 'offline-workbench')
 
+    def test_trial_edit_isolated(self):
+        bridge=SimpleNamespace(models={'image':'unchanged','image_edit':'old'})
+        workbench_images.FILE.touch()
+        self.assertFalse(workbench_images.install_trial_edit(bridge))
+        self.assertEqual(bridge.models,{'image':'unchanged'})
+        os.environ.update(WORKBENCH_USER='demo',WORKBENCH_PASSWORD='pass1')
+        self.assertTrue(workbench_images.install_trial_edit(bridge))
+        self.assertEqual(os.environ[workbench_images.ENV],'ZGVtbzpwYXNzMQ==')
+        self.assertEqual(bridge.models['image'],'unchanged')
+        self.assertTrue(bridge.models['image_edit']['url'].endswith('/v1/images/edits'))
+        self.assertNotIn('pass1',str(bridge.models))
+
     def test_standalone_stays_video_only(self):
         runtime.load_video_env()
         self.assertEqual(set(os.environ), {'MARKETING_VIDEO_KEY'})
