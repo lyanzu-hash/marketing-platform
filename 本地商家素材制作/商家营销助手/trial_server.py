@@ -125,6 +125,7 @@ def pilot_handler(app,db,public,ai_enabled):
         fast_pages.prepare(runtime)
         display = screen.Display(app, db, runtime, fast_pages)
     class Handler(app.Handler):
+        workspace_display=display
         server_version='MerchantPilot'
         sys_version=''
         cookie_name='merchant_http_3007' if display else ('__Host-merchant_session' if public else 'merchant_pilot')
@@ -179,7 +180,10 @@ def pilot_handler(app,db,public,ai_enabled):
                     raise TrialError('请从本应用重新进入',403)
                 if (self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length',[]))!=1):
                     raise TrialError('需要明确的请求长度',400)
-                if self.headers.get_content_type()!='application/json':
+                binary_video=display and self.path=='/api/trial/sync/video'
+                expected_type='application/octet-stream' if binary_video else 'application/json'
+                if self.headers.get_content_type()!=expected_type:
+                    if binary_video:raise TrialError('请提交视频文件',415)
                     raise TrialError('仅接受 JSON 请求',415)
             if public and self.headers.get('X-Forwarded-Proto')!=urlsplit(public).scheme:
                 raise TrialError('网关协议不匹配',403)
@@ -220,6 +224,13 @@ def pilot_handler(app,db,public,ai_enabled):
             user=db.session(token) if token else None
             if display and display.handle(self,path,post,user):
                 return False
+            self.shared_video=False
+            if display and not user and not self.lan_guest:
+                user=display.video_account(path,post)
+                if user:
+                    self.shared_video=True
+                    if post and self.headers.get('X-Trial-User')!=user['id']:
+                        raise TrialError('请刷新页面核对共享账号',403)
             index = path in ('/', '/index.html')
             if not user:
                 open_editor = (path in runtime.LATEST_DEMO_PAGES and
@@ -285,6 +296,7 @@ def pilot_handler(app,db,public,ai_enabled):
                 return False
             if path=='/api/capabilities' and not post:
                 caps=app.cap()
+                caps['video_copy']=bool(ai_enabled and has_ai_quota(user) and (hosted_chat or app.BRIDGE).ready('text'))
                 caps['cm_i2v']=app.i2v_spec() if ai_enabled and user['ai_limit'] else {'available':False,'reason':'当前账号未开通外部 AI'}
                 caps['cm_i2v']['can_submit']=bool(caps['cm_i2v']['available'] and has_ai_quota(user))
                 caps['cm_i2v']['remaining']=None if user['ai_limit']==-1 else max(0,user['ai_limit']-user['ai_used'])
@@ -325,12 +337,12 @@ def pilot_handler(app,db,public,ai_enabled):
                         data['prompt']+='\n仅保留自然环境与动作音效，不要音乐、人声、旁白。'
                     try:
                         if photo:
-                            job=app.create_cm_i2v(data,self.owner,self.reserve,sound=sound,audio=audio,project=project)
+                            job=app.create_cm_i2v(data,self.owner,self.reserve,sound=sound,audio=audio,project=project,shared_video=self.shared_video)
                         else:
                             subject=app.user_text(data.pop('subject',None),'商品名称',48)
                             branch=app.user_text(data.pop('client_store',None),'门店编号',50)
                             job=app.create_cm_clip(data,self.owner,self.reserve,duration=data.pop('duration',None),
-                                ratio=data.pop('ratio',None),sound=sound,client_store=branch,subject=subject,audio=audio,project=project)
+                                ratio=data.pop('ratio',None),sound=sound,client_store=branch,subject=subject,audio=audio,project=project,shared_video=self.shared_video)
                     except app.ModelError as exc:
                         raise TrialError(str(exc)) from None
                     self.json(app.snapshot(job),202)
@@ -348,15 +360,19 @@ def pilot_handler(app,db,public,ai_enabled):
                 raise TrialError('没有此接口',404)
             if claimed!=self.owner:
                 raise TrialError('请刷新页面并核对当前登录账号',401)
-            if action=='edit' and not has_ai_quota(self.user):
+            if action in ('edit','video-copy') and not has_ai_quota(self.user):
                 raise TrialError('今日 AI 次数已用完，请使用基础优化',429)
             limits={'select-photos': 4*MIB, 'vision': 22*MIB, 'video-plan': 22*MIB, 'edit': 67*MIB, 'batch/submit': 67*MIB,
                     'transcribe': 34*MIB, 'live/append': 110_000, 'handoff': 40*MIB}
             payload=self.json_body(limits.get(action,20_000))
+            if self.shared_video and action=='edit' and payload.get('purpose')!='video_reference':
+                raise TrialError('仅支持视频参考图优化',403)
             if not self.server.materials.acquire(blocking=False):
                 raise TrialError('在线素材服务繁忙，请稍后重试',503)
             try:
-                if action.startswith('batch/'):
+                if action=='video-copy':
+                    result=online.video_copy(payload,hosted_chat or app.BRIDGE)
+                elif action.startswith('batch/'):
                     result=service.batch(self.owner,action[6:],payload)
                 elif action.startswith('live/'):
                     result=service.live_request(self.owner,action[5:],payload)
@@ -370,9 +386,9 @@ def pilot_handler(app,db,public,ai_enabled):
                     import uuid
                     title=str(payload.get('store',''))+' · '+(payload.get('requirements') or payload.get('visual') or '商品精修')
                     db.history_save(self.owner,'photo',uuid.uuid4().hex,title,result[0],branch=payload.get('branchId'))
-                user=db.session(token)
+                user=display.video_account('/api/materials/'+action,True) if self.shared_video else db.session(token)
                 if not user or user['id']!=self.owner:
-                    raise TrialError('登录状态已变化，请重新登录',401)
+                    raise TrialError('账号状态已变化，请刷新页面' if self.shared_video else '登录状态已变化，请重新登录',401)
                 if isinstance(result,tuple):
                     return self.send_page(*result)
                 return self.json(result)

@@ -52,7 +52,7 @@ async function requestQueue(manual=false){
   }
   if(!onQueue())return '同步尚未就绪';
   queueRequest=pullQueue(manual).catch(err=>{
-    const message=err.status===401?'登录已过期，请重新登录':'获取失败，请重试';
+    const message=err.status===401?(window.TRIAL_USER?.shared?'共享账号已变更，请刷新页面':'登录已过期，请重新登录'):'获取失败，请重试';
     if(!dirty&&!syncConflict&&syncText!==message)syncLabel(message);
     return message;
   }).finally(()=>queueRequest=null);

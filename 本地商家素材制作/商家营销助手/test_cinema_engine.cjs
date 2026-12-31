@@ -52,7 +52,8 @@ for(const name of ['PC端_商家营销助手.html','手机端_商家营销助手
  console.log('PASS same ratio / mixed ratios: 72 moving positions, reverse and fixed controls');
  const proj=html.slice(html.indexOf('  const fail = message =>',html.indexOf('// One editable draft')),html.indexOf('  function start(title, message)',html.indexOf('// One editable draft')));
  const pc=vm.createContext({Blob,activeStoreId:7,sector:0,shop:'门店',route:'food',mode:'mt',mtRatio:'16:9',edRes:'1920x1080',types:[{tags:['test'],seed:[]}],routes:{food:{}},mtSizes:{'16:9':{}},resList:['1920x1080'],units:['份'],creationOutput:{selected:()=>[]},media:[{branch:7,original:-1,file:new Blob(['photo'],{type:'image/png'})}]});
- vm.runInContext(proj+';this.collect=collect;this.verify=verify;',pc);
+ const aiCutSource=html.match(/const aiCut=[^;]+;/)[0];
+ vm.runInContext(aiCutSource+proj+';this.collect=collect;this.verify=verify;',pc);
  const item={name:'实拍',unit:'份',price:'',tag:0,text:'实拍',sec:10,m:0,cinemaGoal:'intro',cuts:e.arrange([0],[photo],plan)};
  Object.assign(item.cuts[0],{aiOrigin:true,camera:'保持主体',cinemaTitle:'成品'});
  const pack=pc.collect(item);pc.verify(JSON.parse(JSON.stringify(pack.doc)),pack.files);assert.equal(pack.doc.item.cuts[0].camera,'保持主体');assert(pack.doc.item.cuts[0].aiOrigin);assert.equal(pack.doc.item.cinemaGoal,'intro');

@@ -46,7 +46,7 @@ release=$root/releases/$rev
 tmp=$(mktemp -d "$root/.stage.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 gitrepo archive "$rev" | tar -x -C "$tmp"
-for f in account_sync.py account_sync.js fast_pages.py films.js lazy.js queue_sync.js work_manager.js screen.py workspace_page.py; do
+for f in account_sync.py account_sync.js fast_pages.py films.js lazy.js queue_sync.js video_copy.js work_manager.js screen.py workspace_page.py; do
     test -s "$tmp/web-speed/$f" || fail "缺少 $f"
 done
 MERCHANT_RELEASE="$tmp" MERCHANT_REV="$rev" "${dc[@]}" -f "$tmp/deploy/http/compose.yaml" config -q

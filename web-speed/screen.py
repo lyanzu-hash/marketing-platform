@@ -22,6 +22,26 @@ class Display:
         if row:
             return dict(id=row[0],username=row[1],role='merchant',shared=True,ai_limit=0,ai_used=0,enabled=True)
 
+    def video_account(self, path, post):
+        # Only the configured shared workspace can use these video routes.
+        # Never create a session or expose the underlying user's admin role.
+        if not self.shared_id:
+            return None
+        if post:
+            allowed = path in ('/api/cm-i2v','/api/cm-clip','/api/materials/video-plan','/api/materials/video-copy','/api/materials/edit') or re.fullmatch(
+                r'/api/jobs/[0-9a-f]{32}/retry',path)
+        else:
+            allowed = path in ('/api/capabilities','/api/jobs') or re.fullmatch(
+                r'/api/jobs/[0-9a-f]{32}|/generated/[0-9a-f]{32}/(?:video|soundtrack)\.mp4|/generated/[0-9a-f]{32}/[a-zA-Z0-9_]+\.png',path)
+        if not allowed:
+            return None
+        user = self.db.get_user(self.shared_id)
+        if not user or not user['enabled']:
+            return None
+        return dict(id=user['id'],role='merchant',shared=True,enabled=True,
+                    ai_limit=user['ai_limit'],ai_used=user['ai_used'],
+                    lan_ai=user['ai_limit']==-1 and user['role']=='admin')
+
     def workspace(self,uid):
         if uid not in self.workspaces:
             self.workspaces[uid]=Workspace(self.app.DATA_ROOT,uid,self.db,self.retired if uid==self.film_owner else ())
@@ -46,8 +66,7 @@ class Display:
             h.owner=account['id']
             self.workspace(h.owner).serve(h,path,post)
             return True
-        # Public visitors may share the workspace. No administrator session is
-        # issued, and privileged or billed requests still need a real login.
+        # The video allowlist is handled by the metered trial handler.
         if not post and path in self.fast.ASSETS:
             self.fast.asset(h,path)
             return True
@@ -74,12 +93,13 @@ class Display:
         if user:return False
         h.user=account
         h.owner=uid
+        if post and path=='/api/lan-screen' and claimed==uid:
+            h.manage(h.json_body(128*1024),shared=True)
+            return True
         if not post and path in ('/','/index.html','/latest','/latest/mobile','/latest/desktop'):
             h.workspace_page(path)
         elif not post and path=='/api/trial/me':
             h.json({'user':account})
-        elif not post and path=='/api/jobs':
-            h.json({'jobs':[],'pages':1})
         elif post and path in ('/api/trial/history','/api/trial/save-chat') and claimed==uid:
             h.account(path.rsplit('/',1)[1],True,None)
         else:return False

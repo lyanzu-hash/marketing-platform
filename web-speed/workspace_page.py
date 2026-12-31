@@ -2,6 +2,7 @@ from pathlib import Path
 
 SCRIPT=Path(__file__).with_name('account_sync.js').read_text('utf-8')
 QUEUE=Path(__file__).with_name('queue_sync.js').read_text('utf-8')
+VIDEO_COPY=Path(__file__).with_name('video_copy.js').read_text('utf-8')
 MANAGER=Path(__file__).with_name('work_manager.js').read_text('utf-8')
 
 def apply(page):
@@ -31,7 +32,7 @@ def apply(page):
     replace("return trialIdentity ? B('trialHome','我的账号','shop',classes) : '';",
             "return trialIdentity ? B('trialHome',window.TRIAL_USER?.shared?'共享账号 '+esc(window.TRIAL_USER.username):'我的账号','shop',classes) : '';")
     replace("    if(page==='account')return;\n    const previous=page,wasChat", """    if(window.TRIAL_USER?.shared){
-      pop('共享账号','<p>作品、门店和素材会同步到这个账号。任何访问此网址的人都能查看和修改共享内容，请勿上传隐私资料。</p><p>'+esc(syncText)+'</p><a href="/login" target="_blank" rel="noopener" class="btn wide">登录管理账号</a>');
+      pop('共享账号','<p>作品、门店和素材会同步到这个账号。任何访问此网址的人都能查看和修改共享内容，请勿上传隐私资料。</p><p>'+esc(syncText)+'</p>');
       return;
     }
     if(page==='account')return;
@@ -49,8 +50,11 @@ def enhance(page):
     hydrate=page[start:end]
     replace(hydrate,'      applyAccount(saved,state,branches,selectedStore,pictures,songs,loadedPictures,loadedTracks);\n')
     replace("const syncRoot='/api/trial/sync/'", "function applyAccount(saved,state,branches,selectedStore,pictures,songs,loadedPictures,loadedTracks){\n"+hydrate+"}\n"+QUEUE+"\nconst syncRoot='/api/trial/sync/'")
-    replace(" window.lanScreen?.watch(lanPlaylist);"," localWorkspace.watchQueue();\n if(!window.TRIAL_USER?.shared)window.lanScreen?.watch(lanPlaylist);")
-    replace("(window.lanScreen&&activeStoreId>=types.length?", """(window.TRIAL_USER?.shared?'<p class="sm muted">共享播单自动同步 · <a href="/login" target="_blank" rel="noopener">登录管理账号</a> 后可管理广告机播放链接</p>':window.lanScreen&&activeStoreId>=types.length?""")
+    replace(" window.lanScreen?.watch(lanPlaylist);"," localWorkspace.watchQueue();\n window.lanScreen?.watch(lanPlaylist);")
+    replace("(window.lanScreen&&activeStoreId>=types.length?window.lanScreen.panel(lanPlaylist):'')", """(
+   window.lanScreen&&activeStoreId>=types.length?window.lanScreen.panel(lanPlaylist):
+   '<section class="card" style="margin:12px 0"><b>广告机 · 门店轮播</b><p class="sm muted">'+
+   (activeStoreId<types.length?'请先创建或切换到自己的门店，再启用播放链接。':'播放链接服务暂不可用，请刷新页面重试。')+'</p></section>')""")
     replace("bar(H('播放列表'),B('choose','添加视频','plus','link'))", """bar(H('播放列表'),'<div class="row" style="flex-wrap:wrap;gap:6px"><button type="button" class="link" data-fetch-queue>获取最新数据</button>'+B('choose','添加视频','plus','link')+'</div>')""")
     replace("pop('选择轮播视频',list+B('go:edit','去制作视频','plus','btn wide'))",
             "pop('选择轮播视频',list+B('go:edit','去制作视频','plus','btn wide')+workManager.queueUpload())")
@@ -68,16 +72,104 @@ def enhance(page):
         const action=button.dataset.act;
         if(visible('.topbar [data-act="'+action+'"]')||
           (action==='selectStore'&&visible('.topbar .workspace-store, #switch'))||
-          (action==='go:queue'&&visible('.review-tabs [data-review="queue"]')))button.remove();
+          (action==='go:queue'&&visible('.pc-queue,.review-tabs [data-review="queue"]')))button.remove();
       }
-      pop('商家营销助手',tools.innerHTML);
+      pop('商家营销助手',tools.innerHTML+window.merchantCloud.backupButton());
     }""")
     replace('verifyAccount,syncedStart};','verifyAccount,syncedStart,watchQueue,layoutButton};')
-    replace('portalHome.append(sharedStyle);', """sharedStyle.textContent += `@media(max-width:410px){
-      .workspace-open .review-tabs{display:flex;overflow-x:auto;scrollbar-width:none}
-      .workspace-open .review-tabs button{flex:0 0 auto;padding:6px 8px!important}
-    }`;
+    replace("pc.innerHTML=bottom.innerHTML;", """pc.innerHTML=bottom.innerHTML;
+ pc.querySelector('[data-route="history"]').insertAdjacentHTML('afterend','<button type="button" class="pc-queue">'+I('tv')+'门店轮播</button>');
+ pc.querySelector('.pc-queue').onclick=()=>go('queue');""")
+    replace('<button data-review="queue">门店播放</button>', '<button data-review="queue">门店轮播</button>')
+    replace('function bindWorkspace(){', """const reviewWide=matchMedia('(min-width:801px)');
+function positionReviewTabs(){
+  const tabs=homeFind('.review-tabs'),parent=homeFind('.pcnav [data-route="history"]');
+  if(!tabs||!parent)return;
+  const wide=reviewWide.matches&&!!homeFind('.layout.wide');
+  const playback=homeFind('.pcnav .pc-queue');
+  const inReview=page==='works'||page==='generations'||(page==='mt'&&mtTab>0);
+  const standalone=wide&&page==='queue';
+  playback.classList.toggle('active',standalone);
+  if(standalone)playback.setAttribute('aria-current','page');
+  else playback.removeAttribute('aria-current');
+  parent.classList.toggle('active',inReview);
+  if(!inReview)parent.removeAttribute('aria-current');
+  tabs.hidden=!(inReview||(!wide&&page==='queue'));
+  if(wide){
+    parent.after(tabs);
+    parent.setAttribute('aria-expanded',String(!tabs.hidden));
+  }else{
+    parent.removeAttribute('aria-expanded');
+    homeFind('#view slot[name="workspace"]').before(tabs);
+  }
+}
+reviewWide.addEventListener('change',positionReviewTabs);
+function bindWorkspace(){""")
+    replace('tabs.hidden=!reviewing;', 'positionReviewTabs();')
+    replace('portalHome.append(sharedStyle);', """sharedStyle.textContent += `
+    .layout.workspace-open .review-tabs{
+      display:flex;align-items:stretch;justify-content:space-between;gap:4px;
+      box-sizing:border-box;width:100%;margin:0 0 18px;padding:0;
+      background:none;border:0;border-bottom:1px solid #cbdcf0;border-radius:0;
+      overflow-x:auto;scrollbar-width:none
+    }
+    .layout.workspace-open .review-tabs button{
+      position:relative;flex:0 0 auto;min-height:42px;padding:0 3px!important;
+      font-size:13px;line-height:1.5;font-weight:500;color:#465f7c;border-radius:0
+    }
+    .layout.workspace-open .review-tabs button:is(:hover,.active){background:transparent;color:#105fdc}
+    .layout.workspace-open .review-tabs button.active{font-weight:700}
+    .layout.workspace-open .review-tabs button.active::after{
+      content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:#176bea;border-radius:3px 3px 0 0
+    }
+    .layout.workspace-open .review-tabs button:focus-visible{outline:2px solid #176bea;outline-offset:-2px}
+    @media(max-width:360px){
+      .layout.workspace-open .review-tabs button{font-size:12px;padding:0!important}
+    }
+    @media(min-width:801px){
+      .layout.wide .storebar:has(#switch){justify-content:flex-end!important;gap:16px}
+      .layout.wide .storebar #storeAction{margin-left:0}
+      .layout.wide .topbar .pcnav .review-tabs [data-review="queue"]{display:none!important}
+      .layout.wide .topbar .pcnav [data-route="history"]::after{
+        content:"";width:6px;height:6px;margin-left:auto;border:solid currentColor;
+        border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)
+      }
+      .layout.wide .topbar .pcnav [data-route="history"].active::after{transform:rotate(45deg)}
+      .layout.wide .topbar .pcnav .review-tabs:not([hidden]){
+        display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:0 0 4px;
+        padding:0 0 0 35px;border:0;background:none;overflow:visible;position:relative
+      }
+      .layout.wide .topbar .pcnav .review-tabs::before{
+        content:"";position:absolute;left:25px;top:3px;bottom:3px;width:1px;background:#d9e4f3
+      }
+      .layout.wide .topbar .pcnav .review-tabs button{
+        padding:0 12px!important;height:36px!important;min-height:36px;font-size:14px!important;
+        border-radius:8px!important;white-space:nowrap;color:#526885
+      }
+      .layout.wide .topbar .pcnav .review-tabs button:hover{background:#eef4fe}
+      .layout.wide .topbar .pcnav .review-tabs button.active{background:#e5efff;color:#125ed6;font-weight:650}
+      .layout.wide .topbar .pcnav .review-tabs button.active::after{
+        left:-11px;top:7px;bottom:7px;width:3px;height:auto;border-radius:3px
+      }
+    }
+    `;
     portalHome.append(sharedStyle);""")
+    # Keep the two commercial text fields independent of shot prompts and rendering.
+    replace("let manualScript=false,lastAdBrief='',customAdBrief=null;", "let manualScript=false,lastAdBrief='',customAdBrief=null,aiDraft=null;")
+    replace("caps={vision:c.models?.vision===true", "caps={videoCopy:c.video_copy===true,vision:c.models?.vision===true")
+    replace("const a=ad(),name=getter('aiv-subject');", """if(aiDraft&&aiDraft.key===copyKey()){$('ad-script').value=aiDraft.script;return}
+     const a=ad(),name=getter('aiv-subject');""")
+    replace("const next=ready?merchantAdBrief(", """if(aiDraft&&(aiDraft.key!==copyKey()||manualScript)){aiDraft=null;if(!manualScript)write()}
+     const next=aiDraft?aiDraft.brief:ready?merchantAdBrief(""")
+    replace("fullState.textContent=customAdBrief===null?'随商品资料同步更新，可直接修改。'", "fullState.textContent=customAdBrief===null?(aiDraft?'AI 已生成，请核对商品信息。':'本地草稿，可直接修改。')")
+    replace("const full=$('ad-brief'),fullState=$('ad-brief-state');", "const full=$('ad-brief'),fullState=$('ad-brief-state');\n"+VIDEO_COPY)
+    replace("function interpret(text,typed=true){","function interpret(text,typed=true,initial=false){")
+    replace("value='';interpret(product)", "value='';interpret(product,true,true)")
+    replace("if(/^(怎么拍|怎么拍摄|拍摄建议)", """if(/^(?:请|帮我)?(?:用AI|AI)?(?:写|生成|重写|重新生成)(?:讲解稿|口播稿|文案|成片提示词)(?:和成片提示词)?[？?。]*$/i.test(text))return generateCopy();
+     if(/^(怎么拍|怎么拍摄|拍摄建议)""")
+    replace("if(name&&fields.every(f=>/^(价格|单位)/", """if(!initial&&typed&&caps.videoCopy&&customAdBrief===null)return generateCopy();
+     if(name&&fields.every(f=>/^(价格|单位)/""")
+    replace("请先登录并开通图生视频，确认账号有剩余额度。","请检查图生视频模型配置和可用额度。")
     replace('function currentStoreState() {', MANAGER+'\nfunction currentStoreState() {')
     replace('return {industry:sector, shop, items, queues, worklist,', 'return {industry:sector, shop, items, queues, workTrash, worklist,')
     replace('activeStoreId = storeId;\n  sector = stored.industry', 'workTrash=stored.workTrash||[];\n  activeStoreId = storeId;\n  sector = stored.industry')
@@ -85,6 +177,15 @@ def enhance(page):
     replace("return title('我的作品',B('go:edit','制作视频','plus','btn'))", "if(workManager.active())return workManager.draw();return title('我的作品',workManager.actions(B('go:edit','制作视频','plus','btn')))")
     replace('for(const store of branches().values())for(const v of store.worklist)if(v.jobId)saved.add(v.jobId);',
             'for(const store of branches().values()){for(const v of store.worklist)if(v.jobId)saved.add(v.jobId);for(const t of store.workTrash||[])if(t.jobId)saved.add(t.jobId)}')
+    # These cards live in the light DOM, outside the navigation shadow tree.
+    replace('</head>', """<style>
+    main .library>article.card{min-width:0;display:flex;flex-direction:column}
+    main .library>article.card h3,main .library>article.card p{min-width:0;overflow-wrap:anywhere;white-space:normal}
+    main .library>article.card .pill{flex-shrink:0}
+    main .library>article.card>.row:last-child{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:auto}
+    main .library>article.card>.row:last-child>button{width:100%;min-width:0;min-height:42px;height:auto;padding:8px 5px;white-space:normal;overflow-wrap:anywhere;line-height:1.4;gap:4px}
+    main .library>article.card>.row:last-child>button:last-child:nth-child(odd){grid-column:1/-1}
+    </style></head>""")
     return page
 
 

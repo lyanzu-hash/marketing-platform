@@ -61,16 +61,20 @@ const workManager=(()=>{
     if(!files.length||busy||(!toQueue&&!active()))return;
     const store=activeStoreId, target=worklist;
     busy=true;
-    let added=0,lastError='';
-    pop(toQueue?'上传到门店轮播':'上传作品','<p data-wm-progress role="status">正在读取视频…</p>',true);
+    let added=0;const errors=[];
+    pop(toQueue?'上传到门店轮播':'上传作品','<p data-wm-progress style="overflow-wrap:anywhere" role="status">正在读取视频…</p>',true);
     try{
       for(const [index,file] of files.entries()){
         if((toQueue?page!=='queue':!active())||worklist!==target||store!==activeStoreId)break;
-        modal.querySelector('[data-wm-progress]').textContent='正在导入 '+(index+1)+' / '+files.length+' · '+file.name;
+        const status=modal.querySelector('[data-wm-progress]');
+        const label=(index+1)+' / '+files.length+' · '+file.name;
+        status.textContent='准备上传 '+label;
         try{
           if(!file.type.startsWith('video/')||file.size>128*1048576)throw Error('请选择 128 MB 以内的视频');
           const name=file.name.replace(/\.[^.]+$/,'').trim().slice(0,80)||'上传视频';
-          const m=await readShopAsset(file,name);
+          const m=await window.merchantCloud.importWork(file,name,store,percent=>{
+            status.textContent=(percent===100?'正在处理 ':('上传 '+percent+'% · '))+label;
+          });
           const el=media[m].el,sec=+el.duration.toFixed(3),uid=nextId++;
           const d={id:uid,uid,m,base:-1,name,unit:profile.unit,price:'',text:name,tag:0,store:shop,route,sec,end:'',enabled:true,making:'shoot',clean:true,cover:0,cuts:[{kind:0,m,start:0,sec,caption:'',fit:'fit'}]};
           const key='upload:'+Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
@@ -79,12 +83,21 @@ const workManager=(()=>{
             if(!queues.length&&!device)res=el.videoHeight>el.videoWidth?'720x1280':'1280x720';
             addToQueue({...d,generatedPlayback:true});
           }
+        }catch(e){errors.push(file.name+'：'+e.message);continue}
+        status.textContent='正在同步 '+label;
+        try{
+          await window.merchantCloud.upload();
           added++;
-        }catch(e){lastError=e.message}
+        }catch(e){
+          errors.push(file.name+'：'+e.message);
+          if(index+1<files.length)errors.push('还有 '+(files.length-index-1)+' 个视频未开始上传');
+          break;
+        }
       }
-      const msg=(toQueue?'已加入播单并保存至我的作品 · '+added+' 个':'已上传 '+added+' 个作品')+(lastError?'，'+(files.length-added)+' 个失败 · '+lastError:'');
-      if(added)await persist(msg);else toast(lastError||'未上传');
     }finally{busy=false;modal.close();render(false)}
+    const msg=(toQueue?'已加入播单并保存至我的作品 · '+added+' 个':'已同步 '+added+' 个作品');
+    if(errors.length)pop(msg,errors.map(text=>'<p style="overflow-wrap:anywhere">'+esc(text)+'</p>').join('')+B('close','知道了','','btn wide'));
+    else toast(msg);
   }
   window.addEventListener('change',e=>{
     const el=e.composedPath()[0];

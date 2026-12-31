@@ -3,6 +3,7 @@ import base64
 import collections
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -37,9 +38,13 @@ def checked_name(file):
 def file_meta(folder,file,video=False):
     data=file['data']
     raw=base64.b64decode(data.split(',',1)[1],validate=True)
+    return store_media(folder,file,raw,video)
+
+def store_media(folder,file,raw,video,require_video=False):
     key=hashlib.sha256(raw).hexdigest()
     path=folder/key
-    if not path.exists():
+    created=not path.exists()
+    if created:
         if shutil.disk_usage(folder).free<len(raw)+512*MIB or sum(p.stat().st_size for p in folder.iterdir())+len(raw)>2048*MIB:
             raise ValueError('空间不足')
         atomic(path,raw)
@@ -52,8 +57,14 @@ def file_meta(folder,file,video=False):
                 '-f','mov' if raw[4:8]==b'ftyp' else 'matroska','-select_streams','v:0','-show_entries',
                 'stream=width,height:format=duration','-of','json',str(path)],stderr=subprocess.DEVNULL,timeout=4))
             stream=info['streams'][0]
-            item['spec']=[float(info['format']['duration']),stream['width'],stream['height']]
+            duration=float(info['format']['duration'])
+            if math.isfinite(duration) and duration>0 and stream['width']>0 and stream['height']>0:
+                item['spec']=[duration,stream['width'],stream['height']]
         except (subprocess.SubprocessError,IndexError,ValueError,KeyError,OSError):pass
+    if require_video and ('spec' not in item or item['spec'][0]<1):
+        # Only discard a newly written, unreferenced file while holding LOCK.
+        if created:path.unlink(missing_ok=True)
+        raise ValueError('视频至少需要 1 秒' if 'spec' in item else '无法识别视频，请使用 MP4 或 WebM')
     return item
 
 class Workspace:
@@ -157,6 +168,26 @@ class Workspace:
             return h.json(dict(version=obj['version'],updated=obj['updated'],size=self.path.stat().st_size if obj['data'] else 0))
         if not post and action=='state':
             return h.send_page(self.path.read_bytes(),'application/json; charset=utf-8')
+        if post and action=='video':
+            length=int(h.headers.get('Content-Length','0'))
+            if not 0<length<=128*MIB:
+                return h.json({'error':'请选择 128 MB 以内的视频'},413)
+            mime=h.headers.get('X-Video-Type','')
+            if h.headers.get_content_type()!='application/octet-stream' or not re.fullmatch(r'video/[a-zA-Z0-9.+_-]{1,48}',mime):
+                return h.json({'error':'视频格式不正确'},415)
+            if not h.server.bulk.acquire(timeout=8):
+                return h.json({'error':'服务器忙，请稍后重试'},503)
+            try:
+                raw=h.rfile.read(length)
+                if len(raw)!=length:return h.json({'error':'视频未传输完整'},400)
+                with LOCK:
+                    try:
+                        info=store_media(self.files,{'type':mime},raw,True,require_video=True)
+                    except ValueError as error:
+                        return h.json({'error':str(error)},422)
+                return h.json(info)
+            finally:
+                h.server.bulk.release()
         if post and action=='upload':
             body=h.json_body(176*MIB)
             if not isinstance(body.get('data'),str) or not body['data'].startswith('data:'):raise ValueError()

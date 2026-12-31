@@ -49,7 +49,8 @@ for(const file of ['PC端_商家营销助手.html','手机端_商家营销助手
  assert(html.includes("api('/api/cm-i2v'"));
  assert(html.includes("api('/api/materials/voice'"));
  assert(html.includes("api('/api/materials/edit'"));
- assert(html.includes('继续查询进度，不重复生成'));
+ assert(html.includes("api('/api/jobs/'+j.id+'/retry',{})"));
+ assert(html.includes('已继续查询原任务'));
  assert(html.includes('用已核对的优化图制作照片视频'));
  console.log('PASS',file,'36 templates / search / 3-shot guides / verified copy / distributed cuts / export quality checks');
 }

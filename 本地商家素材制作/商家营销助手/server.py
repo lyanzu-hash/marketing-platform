@@ -574,7 +574,7 @@ def finish_sound(job):
         soundtrack.render(sys.modules[__name__],job,plan)
 
 
-def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sound=False,client_store='',subject='',audio=None,project=None):
+def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sound=False,client_store='',subject='',audio=None,project=None,shared_video=False):
     """One paid action, one local id. Never infer authorization from a demo request."""
     if set(payload)!={'prompt','request_id','confirm_cost'} or payload.get('confirm_cost') is not True:
         raise ModelError('仅支持文字试片。请先预览并确认提交一次计费任务。')
@@ -590,6 +590,8 @@ def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sou
         prior=next((j for j in JOBS.values() if j.get('kind')=='cm_clip' and j.get('owner')==owner
                     and j['request'].get('request_id')==token),None)
         if prior:
+            if shared_video and not prior.get('shared_video'):
+                raise ModelError('该请求编号已使用，请重新创建视频')
             if prompt!=prior['request'].get('prompt') or duration!=prior['request'].get('duration') or ratio!=prior['request'].get('ratio'):
                 raise ModelError('同一编号已提交其他内容，请先核对历史任务')
             return prior
@@ -601,6 +603,7 @@ def create_cm_clip(payload,owner=None,reserve=None,*,duration=4,ratio='16:9',sou
                         'client_store':client_store,'facts':{'subject':subject or '文字视频'}},
              'status':'queued','stage':'等待提交试片','progress':0,'error':'','output':{},
              'created':time.time()}
+        if shared_video:job['shared_video']=True
         with reserve(False) if reserve else nullcontext():
             checkpoint(job)
         JOBS[job['id']]=job
@@ -657,7 +660,7 @@ def run_cm_clip(job):
 def i2v_spec():
     return cm_i2v.spec(SETTINGS.get('cm_i2v'))
 
-def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False,audio=None,project=None):
+def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False,audio=None,project=None,shared_video=False):
     if not isinstance(payload,dict) or set(payload)-{'shot_title','duration','ratio'}!={'prompt','subject','image','request_id','client_store','confirm_cost'} or payload.get('confirm_cost') is not True:
         raise ModelError('请提供商品参考图及拍摄要求，并确认本次可能计费')
     cfg=SETTINGS.get('cm_i2v') or {}
@@ -684,6 +687,8 @@ def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False,audio=None,proje
     with LOCK:
         prior=next((j for j in JOBS.values() if j.get('kind')=='cm_i2v' and j.get('owner')==owner and j['request'].get('request_id')==token),None)
         if prior:
+            if shared_video and not prior.get('shared_video'):
+                raise ModelError('该请求编号已使用，请重新创建视频')
             if (prior['request'].get('input_hash')!=digest or
                     any(k in payload and prior['request'].get(k)!=payload[k] for k in ('duration','ratio'))):
                 raise ModelError('该请求编号已有其他内容，请先核对任务记录')
@@ -707,6 +712,7 @@ def create_cm_i2v(payload,owner=None,reserve=None,*,sound=False,audio=None,proje
            'request':{'request_id':token,'facts':{'subject':subject},'prompt':camera,'source_image':normalized,'source_images':refs,'input_hash':digest,
                       'client_store':branch,'shot_title':title,'camera_note':prompt,'sound':sound,'audio':audio,'project':project or {},'duration':duration,'ratio':ratio,'resolution':cfg['resolution']},
            'status':'queued','stage':'等待提交图生视频','progress':0,'error':'','output':{},'created':time.time()}
+        if shared_video:j['shared_video']=True
         with reserve(False) if reserve else nullcontext():checkpoint(j)
         JOBS[j['id']]=j
         POOL.submit(copy_context().run,run_job,j)
@@ -985,6 +991,8 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def owned(self,job_id):
         j=JOBS.get(job_id)
+        if getattr(self,'shared_video',False) and j and not j.get('shared_video'):
+            return None
         return j if j and j.get('owner')==self.owner else None
     def log_message(self,fmt,*args):
         # Never print request bodies or API keys.
@@ -1018,7 +1026,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_page((ROOT/'phone.js').read_bytes(),'text/javascript; charset=utf-8')
         if path=='/api/jobs':
             with LOCK:
-                jobs=sorted((j for j in JOBS.values() if j.get('owner')==self.owner),key=lambda x:x['created'],reverse=True)
+                jobs=sorted((j for j in JOBS.values() if self.owned(j['id'])),key=lambda x:x['created'],reverse=True)
                 query=parse_qs(urlsplit(self.path).query)
                 if query.get('view')==['videos']:
                     return self.json(video_history(jobs,query.get('store',[''])[0],query.get('group',['all'])[0],query.get('page',['1'])[0]))
@@ -1081,14 +1089,14 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/cm-i2v':
                 if int(self.headers.get('Content-Length','0'))>22*1024*1024:raise ModelError('参考图请求过大')
                 if getattr(self.server,'stopping',False):raise ModelError('服务正在退出')
-                return self.json(snapshot(create_cm_i2v(self.payload(),self.owner,self.reserve)),202)
+                return self.json(snapshot(create_cm_i2v(self.payload(),self.owner,self.reserve,shared_video=getattr(self,'shared_video',False))),202)
             if path=='/api/cm-clip':
                 if self.headers.get_content_type()!='application/json' or int(self.headers.get('Content-Length','0'))>16384:
                     return self.json({'error':'请只提交试片文字描述'},400)
                 data=self.payload()
                 with LOCK:
                     if getattr(self.server,'stopping',False):raise ModelError('电脑端服务正在退出')
-                    return self.json(snapshot(create_cm_clip(data,self.owner,self.reserve)),202)
+                    return self.json(snapshot(create_cm_clip(data,self.owner,self.reserve,shared_video=getattr(self,'shared_video',False))),202)
             if path in ('/api/jobs', '/api/local-materials', '/api/local-cut'):
                 payload=self.payload()
                 if path == '/api/local-cut' and payload.get('formats') != ['video']:

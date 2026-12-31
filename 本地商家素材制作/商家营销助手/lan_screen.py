@@ -1,4 +1,5 @@
 """LAN and hosted playlists. Public readers only see explicitly listed MP4s."""
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import re
@@ -52,10 +53,15 @@ def install(server, data, *, public_origin=''):
                 return False
             return allowed
 
-        def manage(self, body):
+        def manage(self, body, shared=False):
             store, action = body['store'], body['action']
             if not re.fullmatch(r'[0-9]{1,17}', store) or action not in ('status','enable','sync','disable'):
                 raise TrialError('门店或操作无效')
+            if shared:
+                if action == 'sync':
+                    raise TrialError('共享链接自动读取已保存的播单')
+                # Separate tokens from links published in an authenticated session.
+                store = 'shared:' + store
             key = (self.owner, store)
             with closing(sqlite3.connect(path)) as db, db:
                 db.execute('BEGIN IMMEDIATE')
@@ -69,7 +75,7 @@ def install(server, data, *, public_origin=''):
                         token, clips = None, '[]'
                     else:
                         token = token or secrets.token_urlsafe(24)
-                        items = body['clips']
+                        items = [] if shared else body['clips']
                         if not isinstance(items,list) or any(not isinstance(i,list) or len(i)!=3 for i in items):
                             raise TrialError('播单格式无效')
                         for item in items:
@@ -81,6 +87,51 @@ def install(server, data, *, public_origin=''):
             base = public_origin+'/' if public_origin else server.share_url
             self.json(dict(url=base+'player/'+token if token else '',
                            revision=rev, clips=json.loads(clips)))
+
+        def shared_files(self, owner, store):
+            display = getattr(self, 'workspace_display', None)
+            if not display or owner != display.shared_id:
+                return
+            workspace = display.workspace(owner)
+            data = workspace.load()['data']
+            if not data:
+                return
+            branch = dict(data['state']['branches']).get(int(store))
+            if not branch:
+                return
+            works = {w['d'].get('uid'):w for w in branch['worklist'] if isinstance(w['d'].get('uid'),int)}
+            for entry in branch['queues']:
+                if not isinstance(entry,dict) or not entry.get('enabled') or not entry.get('generatedPlayback'):
+                    continue
+                try:
+                    if entry.get('tag',0) >= 4:
+                        end = datetime.fromisoformat(entry['end'])
+                        if end.tzinfo is None:
+                            end = end.replace(tzinfo=timezone(timedelta(hours=8)))
+                        if end.timestamp() <= time.time():
+                            continue
+                    work = works[entry['uid']]
+                    index = work['d']['m']
+                    if entry['m'] != index:
+                        continue
+                    jid = work['jobId']
+                    if jid.startswith(('upload:', 'library:')):
+                        media = data['media'][index]
+                        if media['branch'] != int(store) or not media.get('video'):
+                            continue
+                        key = media['file']['cloudFile']
+                        if not re.fullmatch('[0-9a-f]{64}',key):
+                            continue
+                        file = workspace.files / key
+                        if file.is_file():
+                            yield key, file
+                    else:
+                        name = 'soundtrack.mp4' if work.get('memo')=='混音版' else 'video.mp4'
+                        job = self.clip([jid,name,0],owner)
+                        if job and str(job['request'].get('client_store')) == store:
+                            yield jid + name, server.app.file(job,name)
+                except (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError):
+                    continue
 
         def clip(self, item, owner):
             jid, name, end = item
@@ -115,7 +166,7 @@ def install(server, data, *, public_origin=''):
                 return self.send_error(404)
             token, part = match.groups()
             with closing(sqlite3.connect(path)) as db:
-                row = db.execute('SELECT owner,clips FROM screens WHERE token=?',(token,)).fetchone()
+                row = db.execute('SELECT owner,clips,store FROM screens WHERE token=?',(token,)).fetchone()
             if not row or not (server.db.get_user(row[0]) or {}).get("enabled"):
                 return self.send_error(404)
             if not part:
@@ -125,6 +176,10 @@ def install(server, data, *, public_origin=''):
                 finally:
                     self.embedding = False
             files = {}
+            if row[2].startswith('shared:'):
+                for ident,file in self.shared_files(row[0],row[2][7:]):
+                    key = hashlib.sha256(f'{token}:{ident}'.encode()).hexdigest()[:24]
+                    files[key+'.mp4'] = file
             for item in json.loads(row[1]):
                 if item[2] and item[2] <= time.time()*1000:
                     continue
