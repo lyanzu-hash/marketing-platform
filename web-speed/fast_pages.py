@@ -39,7 +39,7 @@ def validate_private(html):
             raise ValueError(old)
 
 FILMS=(HERE/'films.js').read_bytes()
-def private(body, films):
+def private(body, films, retired=()):
     if not ASSETS or not films:
         return body
     meta=json.dumps(films).replace('<','\\u003c').encode()
@@ -47,6 +47,11 @@ def private(body, films):
     marker=b' async function scan(){'
     if body.count(marker)!=1:raise ValueError('Missing film insertion point')
     body=body.replace(marker,js+b'\n'+marker,1)
+    if retired:
+        marker=b'const pending=[],seen=new Set(),saved=new Set();'
+        if body.count(marker)!=1:raise ValueError('Missing film history marker')
+        saved=json.dumps(retired).replace('<','\\u003c').encode()
+        body=body.replace(marker,b'const pending=[],seen=new Set(),saved=new Set('+saved+b');',1)
     for old,new in PRIVATE_EDITS:
         body=body.replace(old.encode(),new.encode(),1)
     return body
@@ -63,7 +68,7 @@ def page(handler,body,mime):
         # The server already selected a default layout from the device headers.
         default = 'mobile' if '手机版'.encode() in body.partition(b'</title>')[0] else 'desktop'
         return False, workspace_page.layout_entry(default)
-    body=private(body,getattr(handler,'account_films',None))
+    body=private(body,getattr(handler,'account_films',None),getattr(handler,'retired_films',()))
     if b'merchant-workspace" content=' in body:
         body=workspace_page.apply(body.decode('utf-8')).encode('utf-8')
         if getattr(handler,'user',{}).get('shared'):

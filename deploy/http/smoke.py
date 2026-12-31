@@ -23,11 +23,12 @@ assert server.validate_origin(origin) == origin
 assert server.validate_origin('https://test.invalid') == 'https://test.invalid'
 with tempfile.TemporaryDirectory() as tmp:
     data = Path(tmp)
-    user = server.account_store(data).create_admin('testmerchant', secrets.token_hex(16))
+    password = secrets.token_hex(16)
+    user = server.account_store(data).create_admin('testmerchant', password)
     uid = user['id']
     # This directory is a disposable tmpfs supplied by update.sh.
     with Path('/run/merchant-private/workspace.json').open('x') as out:
-        json.dump(dict(shared_id=uid, film_owner=uid, films=[
+        json.dump(dict(shared_id=uid, film_owner=uid, retired=['old-fixture-job'], films=[
             dict(title='fixture', sha='a'*64, size=1, spec=[1,1280,720])]), out)
     with server.build_service(data, port=0, public=origin) as service:
         def request(path, status=200, payload=None, **extra):
@@ -39,6 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 conn.request('POST', path, json.dumps(payload), headers)
             response = conn.getresponse()
+            request.cookie = response.getheader('Set-Cookie')
             body = response.read()
             conn.close()
             assert response.status == status, (path, response.status, body[:80])
@@ -54,9 +56,14 @@ with tempfile.TemporaryDirectory() as tmp:
             assert b"mode='mobile'" in request('/', **{'User-Agent':'Android Mobile'})
             for mode in ['desktop','mobile']:
                 page = request('/latest/'+mode).decode()
-                for marker in ['data-layout-switch','data-fetch-queue','accountRead()', 'const accountFilms=', 'fixture']:
+                for marker in ['data-layout-switch','data-fetch-queue','accountRead()', 'const accountFilms=', 'old-fixture-job']:
                     assert marker in page, (mode,marker)
             assert json.loads(request('/api/trial/me'))['user']['role']=='merchant'
+            request('/api/trial/login',payload={'username':'testmerchant','password':password})
+            cookie = request.cookie.split(';')[0]
+            assert cookie.startswith('merchant_http_3007=')
+            assert json.loads(request('/api/trial/me',Cookie=cookie))['user']['role']=='admin'
+            assert b'const accountFilms=' in request('/latest/desktop',Cookie=cookie)
             path = '/api/trial/sync/state'
             request(path,403,**{'X-Trial-User':'wrong'})
             headers = {'X-Trial-User':uid}

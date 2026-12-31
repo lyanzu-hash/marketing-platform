@@ -60,6 +60,7 @@ class Display:
             return True
         if uid==self.film_owner:
             h.account_films=self.films
+            h.retired_films=self.retired
         if not post and re.fullmatch('/api/trial/work-(film|poster)/[0-4]',path):
             if uid!=self.film_owner or int(path[-1])>=len(self.films):
                 h.json({'error':'作品不存在'},404)
